@@ -26,17 +26,22 @@ public class TelechargementController {
     private final LicenceRepository licences;
     private final MediaService media;
     private final AuditTrailService audit;
+    private final org.solohotseApi.service.TelechargementQuotaService quota;
 
     public record Lien(String url, int expireEnSecondes) {}
 
     /**
      * Retourne une URL signée vers le fichier acheté.
-     * <p>Exige une commande PAYEE appartenant à l'acteur courant pour ce média.</p>
+     * <p>Exige une commande PAYEE appartenant à l'acteur courant pour ce média,
+     * dans la limite du quota de téléchargements par acteur.</p>
      */
     @GetMapping("/{idMedia}")
     @Operation(summary = "Télécharger un média acheté")
     public Lien telecharger(@PathVariable Long idMedia) throws Exception {
         Long idActeur = CurrentActeur.requireId();
+
+        // 0) Quota applicatif (429 au-delà du plafond par heure)
+        quota.verifierEtReserver(idActeur);
 
         // 1) Trouver le code de licence payé
         String code = lignes.licencePayee(idActeur, idMedia)
