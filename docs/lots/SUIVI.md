@@ -7,8 +7,9 @@
 ## Repères courants
 
 - **Branche de travail** : `arena/1b1254b7-gestion-api` (ne jamais pousser sur `main`)
-- **Commit de tête** : `86f29da` (LOT 2)
-- **CI** : verte — run GitHub Actions `52734667162`, **174 tests, 0 échec** (mvn verify)
+- **Commit de tête** : `427e8da` (LOT 3)
+- **CI** : verte — run GitHub Actions `52766964933`, **176 tests, 0 échec**
+  (dont 2 tests d'intégration sur PostgreSQL réel : Flyway + ddl-auto update/validate)
 - **Workflow** : `.github/workflows/ci.yml` (JDK 21 temurin, `mvn -B verify`,
   annotations MVN_SUMMARY / MVN_ERRORS mono-ligne via `tr '\n' '|'` — indispensable :
   les annotations GHA sont tronquées au premier saut de ligne)
@@ -50,11 +51,17 @@
 
 ## Prochain lot
 
-**AUCUN** — le cahier est terminé : étape 0 (`LOT_0.md`) + fiabilité/optimisation
-1→3 (`LOT_1.md`) + 4→7 (`LOT_2.md`), CI verte (run `52734667162`, 174 tests).
-Les suites possibles (nouveau cahier à la demande) sont listées dans `LOT_2.md` § 6.
-Points [À CONFIRMER] à traiter : bench N+1 sur recette, tâches RUNNING legacy au
-premier déploiement Flyway, `FLYWAY_BASELINE_VERSION` côté ops.
+Le cahier est terminé (étape 0 + LOT 1 + LOT 2) et le LOT 3 a converti les
+principaux [À CONFIRMER] en vérifié :
+- migrations sur base fraîche : ✅ test d'intégration (PG réel, CI) ;
+- `ddl-auto=validate` sur schéma réel : ✅ test d'intégration (PG réel, CI) ;
+- tâches RUNNING legacy : ✅ reprises par `V20250102__evolution_lot2.sql` ;
+- démarrage sans MinIO : ✅ toléré (avertissement).
+
+Reste [À CONFIRMER] : bench N+1 sur recette (données réelles) ; seeds gardés
+non appliqués sur une base fraîche (à appliquer manuellement sur un nouvel
+environnement, ou migration dédiée à la demande). Suites possibles listées
+dans `LOT_3.md` § 6.
 
 ## Leçons CI (à ne pas réapprendre)
 
