@@ -65,7 +65,7 @@ class PaiementServicePspSimuleTest {
     void setUp() {
         when(txManager.getTransaction(any(TransactionDefinition.class)))
                 .thenReturn(new SimpleTransactionStatus());
-        service = new PaiementService(commandes, paiements, acteurs, pripeo, devises, audit, events, txManager);
+        service = new PaiementService(commandes, paiements, acteurs, pripeo, devises, audit, events, txManager, messages());
         ReflectionTestUtils.setField(service, "devisesAcceptees", Set.of("EUR", "USD"));
         ReflectionTestUtils.setField(service, "deviseDefaut", "USD");
         ReflectionTestUtils.setField(service, "expirationHeures", 24);
@@ -521,5 +521,14 @@ class PaiementServicePspSimuleTest {
         verify(pripeo).rembourser(eq("pay_1"), eq(null), eq("erreur client"));
         assertThat(p.getStatut()).isEqualTo(Paiement.Statut.REMBOURSE);
         assertThat(c.getStatut()).isEqualTo("REMBOURSEE");
+    }
+
+    private static org.solohotseApi.i18n.Messages messages() {
+        org.springframework.context.support.ReloadableResourceBundleMessageSource s =
+                new org.springframework.context.support.ReloadableResourceBundleMessageSource();
+        s.setBasename("classpath:/messages");
+        s.setDefaultEncoding("UTF-8");
+        s.setFallbackToSystemLocale(false);
+        return new org.solohotseApi.i18n.Messages(s);
     }
 }

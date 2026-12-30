@@ -57,9 +57,12 @@ public class PaiementService {
     @Value("${paiement.expiration-heures:24}") private int expirationHeures;
     @Value("${pripeo.paypal-enabled:false}") private boolean paypalActif;
 
+    private final org.solohotseApi.i18n.Messages messages;
+
     public PaiementService(CommandeRepository commandes, PaiementRepository paiements, ActeurRepository acteurs,
                            PripeoClient pripeo, DeviseService devises, AuditService audit,
-                           ApplicationEventPublisher events, PlatformTransactionManager txManager) {
+                           ApplicationEventPublisher events, PlatformTransactionManager txManager,
+                           org.solohotseApi.i18n.Messages messages) {
         this.commandes = commandes;
         this.paiements = paiements;
         this.acteurs = acteurs;
@@ -68,6 +71,7 @@ public class PaiementService {
         this.audit = audit;
         this.events = events;
         this.tx = new TransactionTemplate(txManager);
+        this.messages = messages;
     }
 
     private record Prep(Paiement paiement, boolean pret) {}
@@ -87,9 +91,9 @@ public class PaiementService {
 
     public Paiement initier(Long idCommande, Paiement.Fournisseur f, String key, Long idActeur) {
         if (!pripeo.estConfigure())
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Paiement en ligne non active");
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, messages.t("erreur.paiement.psp.inactif"));
         if (f == Paiement.Fournisseur.PAYPAL && !paypalActif)
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "PayPal non active");
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, messages.t("erreur.paiement.paypal.inactif"));
 
         Prep prep;
         try {
@@ -114,7 +118,7 @@ public class PaiementService {
                 x.setStatut(Paiement.Statut.ECHEC);
                 x.setErreur(tronquer(e.getMessage()));
             }));
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Service de paiement indisponible, reessayez");
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, messages.t("erreur.paiement.psp.indisponible"));
         }
 
         return tx.execute(s -> {
@@ -136,13 +140,13 @@ public class PaiementService {
         // transaction de preparation n'est pas terminee.
         Commande c = commandes.findForUpdate(idCommande)
                 .filter(x -> idActeur.equals(x.getIdActeur()))
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Commande introuvable"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, messages.t("erreur.paiement.commande.introuvable")));
 
         var deja = paiements.findByIdCommandeAndIdempotencyKey(idCommande, key);
         if (deja.isPresent()) return new Prep(deja.get(), true);
 
         if (!EN_ATTENTE.equals(c.getStatut()))
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Commande non payable");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, messages.t("erreur.paiement.commande.non.payable"));
 
         var recent = paiements.findFirstByIdCommandeAndFournisseurAndStatutAndCreeLeAfterOrderByCreeLeDesc(
                 idCommande, f, Paiement.Statut.EN_ATTENTE, LocalDateTime.now().minus(REPRISE));
@@ -161,11 +165,11 @@ public class PaiementService {
             try {
                 montant = (BigDecimal) devises.convertir(c.getTotal(), devSrc, devPay).get("montant");
             } catch (IllegalArgumentException e) {
-                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Devise non convertible : " + devSrc);
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, messages.t("erreur.paiement.devise.non.convertible", devSrc));
             }
         }
         if (montant == null || montant.signum() <= 0)
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Montant invalide");
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, messages.t("erreur.paiement.montant.invalide"));
 
         Paiement p = paiements.save(Paiement.builder()
                 .idCommande(idCommande).idActeur(idActeur).fournisseur(f).idempotencyKey(key)
@@ -259,7 +263,7 @@ public class PaiementService {
                 }
             } catch (PripeoException e) {
                 log.error("Capture PayPal #{} echouee : {}", idPaiement, e.getMessage());
-                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Capture impossible, reessayez");
+                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, messages.t("erreur.paiement.capture.impossible"));
             }
         }
         return p;
@@ -308,11 +312,11 @@ public class PaiementService {
         Paiement p = paiements.findForUpdate(idPaiement)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         if (p.getStatut() != Paiement.Statut.CONFIRME || p.getFournisseur() != Paiement.Fournisseur.CARTE)
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Remboursement impossible");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, messages.t("erreur.paiement.remboursement.impossible"));
         try {
             pripeo.rembourser(p.getRefExterne(), null, raison);
         } catch (PripeoException e) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Remboursement refuse par le fournisseur");
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, messages.t("erreur.paiement.remboursement.refuse"));
         }
         p.setStatut(Paiement.Statut.REMBOURSE);
         Commande c = commandes.findForUpdate(p.getIdCommande()).orElseThrow();

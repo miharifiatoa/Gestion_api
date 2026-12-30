@@ -40,6 +40,7 @@ public class MediaController {
             Set.of("ALL", "MEDIA_PUBLIER", "MEDIA_VALIDER", "ROLE_ADMIN", "admin-sys", "admin");
 
     private final MediaService mediaService;
+    private final org.solohotseApi.i18n.Messages messages;
     private final MediaEditService mediaEditService;
     private final MediaRepository mediaRepo;
     private final ScopeService scope;
@@ -117,7 +118,7 @@ public class MediaController {
                                      Authentication auth) throws Exception {
         Media media = mediaRepo.findById(id).orElse(null);
         if (media == null || media.getSupprimeLe() != null) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", "Média introuvable"));
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", messages.t("erreur.media.introuvable")));
         }
         // Seul l'auteur du dépôt ou la modération peut confirmer l'upload :
         // un contributeur ne peut pas confirmer le média d'un autre.
@@ -125,7 +126,7 @@ public class MediaController {
                 .map(GrantedAuthority::getAuthority).anyMatch(ADMIN_AUTHORITIES::contains);
         if (!moderation && (idActeur == null || !Objects.equals(media.getIdAuteur(), idActeur))) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body(Map.of("message", "Seul l'auteur du média ou un modérateur peut confirmer l'upload"));
+                    .body(Map.of("message", messages.t("erreur.media.confirmation.auteur")));
         }
         try {
             mediaService.confirmUpload(id);
@@ -252,11 +253,11 @@ public class MediaController {
                                     Authentication auth) {
         Media media = mediaRepo.findById(id).orElse(null);
         if (media == null || media.getSupprimeLe() != null) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", "Média introuvable"));
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", messages.t("erreur.media.introuvable")));
         }
         if (!visible(media, idActeur, auth)) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body(Map.of("message", "Média hors de votre périmètre"));
+                    .body(Map.of("message", messages.t("erreur.media.hors.perimetre")));
         }
         // Force l'initialisation des collections lazy dans la transaction
         media.getFichiers().size();
@@ -308,7 +309,7 @@ public class MediaController {
                                        Authentication auth) throws Exception {
         Media media = mediaRepo.findById(id).orElse(null);
         if (media == null || media.getSupprimeLe() != null) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", "Média introuvable"));
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", messages.t("erreur.media.introuvable")));
         }
         // Symétrique de MediaEditService.modifier : un contributeur ne supprime
         // que ses propres médias ; la modération (ADMIN_AUTHORITIES) supprime tout.
@@ -316,7 +317,7 @@ public class MediaController {
                 .map(GrantedAuthority::getAuthority).anyMatch(ADMIN_AUTHORITIES::contains);
         if (!moderation && (idActeur == null || !Objects.equals(media.getIdAuteur(), idActeur))) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body(Map.of("message", "Vous ne pouvez supprimer que vos propres médias"));
+                    .body(Map.of("message", messages.t("erreur.media.suppression.autres")));
         }
         mediaService.deleteMedia(id);
         return ResponseEntity.noContent().build();

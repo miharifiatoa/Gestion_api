@@ -27,6 +27,7 @@ public class TelechargementController {
     private final MediaService media;
     private final AuditTrailService audit;
     private final org.solohotseApi.service.TelechargementQuotaService quota;
+    private final org.solohotseApi.i18n.Messages messages;
 
     public record Lien(String url, int expireEnSecondes) {}
 
@@ -45,12 +46,12 @@ public class TelechargementController {
 
         // 1) Trouver le code de licence payé
         String code = lignes.licencePayee(idActeur, idMedia)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "Achat requis"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, messages.t("erreur.telechargement.achat.requis")));
 
         // 2) Résoudre la variante (WEB, ORIGINAL…)
         Licence licence = licences.findById(code)
                 .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.INTERNAL_SERVER_ERROR, "Licence inconnue : " + code));
+                        HttpStatus.INTERNAL_SERVER_ERROR, messages.t("erreur.telechargement.licence.inconnue", code)));
 
         String variante = licence.getVariante();   // ex. WEB, ORIGINAL
 

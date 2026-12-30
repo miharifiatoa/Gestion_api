@@ -42,6 +42,7 @@
         private final MediaTraitementRepository traitementRepo;
         private final NotificationService notificationService;
         private final MediaMetadonneesRepository metadonneesRepo;
+        private final org.solohotseApi.i18n.Messages messages;
     
         public MediaService(
                 MinioClient minioClient,
@@ -53,7 +54,8 @@
                 MediaLienRepository lienRepo,
                 MediaTraitementRepository traitementRepo,
                 NotificationService notificationService,
-                MediaMetadonneesRepository metadonneesRepo
+                MediaMetadonneesRepository metadonneesRepo,
+                org.solohotseApi.i18n.Messages messages
         ) {
             this.minioClient = minioClient;
             this.bucketName = bucketName;
@@ -65,6 +67,7 @@
             this.traitementRepo = traitementRepo;
             this.notificationService = notificationService;
             this.metadonneesRepo = metadonneesRepo;
+            this.messages = messages;
         }
     
         // ========================================================================
@@ -77,7 +80,7 @@
             // la limite multipart du servlet ne s'applique jamais ici.
             if (tailleOctets != null && tailleOctets > maxSizeOctets) {
                 throw new IllegalArgumentException(
-                        "Fichier trop volumineux : la limite est de " + (maxSizeOctets / (1024 * 1024)) + " Mo");
+                        messages.t("erreur.media.fichier.trop.volumineux", maxSizeOctets / (1024 * 1024)));
             }
             String extension = getExtension(originalFilename);
             String objectKey = "media/" + UUID.randomUUID() + (extension.isEmpty() ? "" : "." + extension);
@@ -117,7 +120,7 @@
         @Transactional
         public void confirmUpload(Long idMedia) throws Exception {
             Media media = mediaRepo.findById(idMedia)
-                    .orElseThrow(() -> new IllegalArgumentException("Média introuvable : " + idMedia));
+                    .orElseThrow(() -> new IllegalArgumentException(messages.t("erreur.media.introuvable.id", idMedia)));
     
             MediaFichier original = fichierRepo.findByMedia_IdMediaAndVariante(idMedia, MediaFichier.Variante.ORIGINAL.name())
                     .orElseThrow(() -> new IllegalStateException("Fichier ORIGINAL absent pour le média " + idMedia));
@@ -137,9 +140,9 @@
                 media.setModifieLe(LocalDateTime.now());
                 mediaRepo.save(media);
                 notificationService.mediaRejete(media, null,
-                        "Fichier trop volumineux : la limite est de " + (maxSizeOctets / (1024 * 1024)) + " Mo");
+                        messages.t("erreur.media.fichier.trop.volumineux", maxSizeOctets / (1024 * 1024)));
                 throw new SecurityException(
-                        "Fichier trop volumineux : la limite est de " + (maxSizeOctets / (1024 * 1024)) + " Mo");
+                        messages.t("erreur.media.fichier.trop.volumineux", maxSizeOctets / (1024 * 1024)));
             }
     
             // 2) Validation du vrai type via Tika
@@ -182,11 +185,11 @@
         @Transactional
         public void validerMedia(Long idMedia, Long idAdmin, String commentaire) {
             Media media = mediaRepo.findById(idMedia)
-                    .orElseThrow(() -> new IllegalArgumentException("Média introuvable : " + idMedia));
+                    .orElseThrow(() -> new IllegalArgumentException(messages.t("erreur.media.introuvable.id", idMedia)));
     
             if (media.getStatut() != Media.MediaStatut.EN_ATTENTE_VALIDATION) {
                 throw new IllegalStateException(
-                        "Ce média n'est pas en attente de validation (statut : " + media.getStatut() + ").");
+                        messages.t("erreur.media.validation.statut", media.getStatut()));
             }
     
             MediaFichier original = fichierRepo.findByMedia_IdMediaAndVariante(idMedia, MediaFichier.Variante.ORIGINAL.name())
@@ -230,11 +233,11 @@
         @Transactional
         public void rejeterMedia(Long idMedia, Long idAdmin, String motif) {
             Media media = mediaRepo.findById(idMedia)
-                    .orElseThrow(() -> new IllegalArgumentException("Média introuvable : " + idMedia));
+                    .orElseThrow(() -> new IllegalArgumentException(messages.t("erreur.media.introuvable.id", idMedia)));
     
             if (media.getStatut() != Media.MediaStatut.EN_ATTENTE_VALIDATION) {
                 throw new IllegalStateException(
-                        "Ce média n'est pas en attente de validation (statut : " + media.getStatut() + ").");
+                        messages.t("erreur.media.validation.statut", media.getStatut()));
             }
     
             media.setStatut(Media.MediaStatut.REJETE);
@@ -276,11 +279,11 @@
         @Transactional
         public MediaLien createLien(Long idMedia, MediaLien lien) {
             Media media = mediaRepo.findById(idMedia)
-                    .orElseThrow(() -> new IllegalArgumentException("Média introuvable : " + idMedia));
+                    .orElseThrow(() -> new IllegalArgumentException(messages.t("erreur.media.introuvable.id", idMedia)));
             int nb = numNonNuls(lien);
             if (nb != 1) {
                 throw new IllegalArgumentException(
-                        "Un lien doit pointer vers exactement une cible (programme/activité/…)");
+                        messages.t("erreur.media.lien.cible.unique"));
             }
             lien.setIdLien(null);
             lien.setMedia(media);
@@ -299,7 +302,7 @@
         @Transactional
         public void deleteMedia(Long idMedia) throws Exception {
             Media media = mediaRepo.findById(idMedia)
-                    .orElseThrow(() -> new IllegalArgumentException("Média introuvable : " + idMedia));
+                    .orElseThrow(() -> new IllegalArgumentException(messages.t("erreur.media.introuvable.id", idMedia)));
     
             List<MediaFichier> fichiers = fichierRepo.findByMedia_IdMedia(idMedia);
             Set<String> keys = new HashSet<>();
@@ -396,7 +399,7 @@
                     throw new ResponseStatusException(HttpStatus.NOT_FOUND);
                 }
                 if (!VARIANTES_PUBLIQUES.contains(v)) {
-                    throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Variante réservée");
+                    throw new ResponseStatusException(HttpStatus.FORBIDDEN, messages.t("erreur.media.variante.reservee"));
                 }
             }
     

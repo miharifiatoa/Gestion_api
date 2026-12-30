@@ -17,6 +17,8 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class MediaSerieService {
 
+    private final org.solohotseApi.i18n.Messages messages;
+
     private static final Logger log = LoggerFactory.getLogger(MediaSerieService.class);
 
     private final MediaSerieRepository serieRepo;
@@ -111,10 +113,10 @@ public class MediaSerieService {
                 .orElseThrow(() -> new IllegalArgumentException("Série introuvable : " + idSerie));
 
         if (itemRepo.existsByIdSerieAndIdMedia(idSerie, req.getIdMedia())) {
-            throw new IllegalArgumentException("Ce média est déjà rattaché à la série.");
+            throw new IllegalArgumentException(messages.t("erreur.media.serie.deja.rattache"));
         }
         Media media = mediaRepo.findById(req.getIdMedia())
-                .orElseThrow(() -> new IllegalArgumentException("Média introuvable : " + req.getIdMedia()));
+                .orElseThrow(() -> new IllegalArgumentException(messages.t("erreur.media.introuvable.id", req.getIdMedia())));
 
         LocalDateTime datePrise = req.getDatePrise();
         if (datePrise == null) {
@@ -194,7 +196,7 @@ public class MediaSerieService {
     @Transactional
     public MediaSerieDto createFromMedia(Long idMedia, MediaSerieWriteRequest req, String user) {
         Media media = mediaRepo.findById(idMedia)
-                .orElseThrow(() -> new IllegalArgumentException("Média introuvable : " + idMedia));
+                .orElseThrow(() -> new IllegalArgumentException(messages.t("erreur.media.introuvable.id", idMedia)));
 
         // 1) Extraire le GPS des métadonnées si non fourni
         Double lat = req.getLatitude();
@@ -206,8 +208,7 @@ public class MediaSerieService {
 
         if (lat == null || lon == null) {
             throw new IllegalStateException(
-                    "Impossible de créer la série : ce média n'a pas de coordonnées GPS (EXIF). " +
-                            "Saisissez-les manuellement ou choisissez une image géolocalisée."
+                    messages.t("erreur.media.serie.sans.gps")
             );
         }
 

@@ -66,7 +66,7 @@ class MediaServiceConfirmUploadTest {
 
     private final MediaService service = new MediaService(
             minio, "bucket-test", 15, 1,   // plafond volontairement réduit : 1 Mo
-            mediaRepo, fichierRepo, lienRepo, traitementRepo, notificationService, metadonneesRepo);
+            mediaRepo, fichierRepo, lienRepo, traitementRepo, notificationService, metadonneesRepo, messages());
 
     /** Flux GetObjectResponse qui délègue à un ByteArrayInputStream réel (Tika lit de vrais octets). */
     private GetObjectResponse flux(byte[] donnees) throws Exception {
@@ -202,5 +202,14 @@ class MediaServiceConfirmUploadTest {
     private MediaFichier original(MediaFichierRepository repo) {
         return repo.findByMedia_IdMediaAndVariante(1L, MediaFichier.Variante.ORIGINAL.name())
                 .orElseThrow();
+    }
+
+    private static org.solohotseApi.i18n.Messages messages() {
+        org.springframework.context.support.ReloadableResourceBundleMessageSource s =
+                new org.springframework.context.support.ReloadableResourceBundleMessageSource();
+        s.setBasename("classpath:/messages");
+        s.setDefaultEncoding("UTF-8");
+        s.setFallbackToSystemLocale(false);
+        return new org.solohotseApi.i18n.Messages(s);
     }
 }
