@@ -7,8 +7,8 @@
 ## Repères courants
 
 - **Branche de travail** : `arena/1b1254b7-gestion-api` (ne jamais pousser sur `main`)
-- **Commit de tête** : `14b09d9`
-- **CI** : verte — run GitHub Actions `52725858848`, **92 tests, 0 échec** (mvn verify)
+- **Commit de tête** : `76b7285` (LOT 1 partie 1)
+- **CI** : verte — run GitHub Actions `52729439114`, **140 tests, 0 échec** (mvn verify)
 - **Workflow** : `.github/workflows/ci.yml` (JDK 21 temurin, `mvn -B verify`,
   annotations MVN_SUMMARY / MVN_ERRORS mono-ligne via `tr '\n' '|'` — indispensable :
   les annotations GHA sont tronquées au premier saut de ligne)
@@ -38,17 +38,23 @@
 | Bootstrap admin/admin protégé | ✅ (préexistant) | `BootstrapAdminSecurityTest` (5 tests) |
 | Limitation des connexions (423) | ✅ (préexistant) | `LoginAttemptSecurityTest` |
 | Actuator restreint | ✅ (préexistant + test) | starter absent du pom, fallback `anyRequest` STAFF_ONLY + `ActuatorRestreintTest` |
-| ddl-auto=update, pas de migrations Flyway | 🔵 ouvert | `application.properties` — lot LOT_1 |
-| Verrou paiement / rapprochement PayPal serveur | 🔵 ouvert | non commencé — lot LOT_1 |
-| MediaWorker : verrouillage + transaction | 🔵 ouvert | non commencé — lot LOT_1 |
-| Suppression d'acteur : dernier admin, Personne partagée | 🔵 ouvert | non commencé — lot LOT_1 |
-| N+1 / pagination bornée / index (avec mesures) | 🔵 ouvert | non commencé — lot LOT_1 |
+| Prix du panier utilisé tel quel à la commande (pas de revalidation) | ✅ résolu (LOT 1.1) | commit `6557cf3` + `CommandeServicePassageTest` |
+| Refus métier checkout → 500 générique | ✅ résolu (LOT 1.1) | commit `6557cf3` + `CommandeControllerRefusTest` |
+| Initiation paiement sans verrou de commande | ✅ résolu (LOT 1.1) | commit `6557cf3` + `PaiementServicePspSimuleTest` |
+| Montant PayPal jamais rapproché côté serveur | ✅ résolu (LOT 1.1) | commit `6557cf3`/`eb7c2f8` + `PaiementServicePspSimuleTest` |
+| Tests comportement prix/commande/paiement (PSP simulé) | ✅ fait (LOT 1.1) | `TarifServicePrixTest`, `CommandeServicePassageTest`, `CommandeControllerRefusTest`, `PaiementServicePspSimuleTest` |
+| ddl-auto=update, pas de migrations Flyway | 🔵 ouvert | LOT 2 (item 3) |
+| MediaWorker : verrouillage + transaction | 🔵 ouvert | LOT 2 (item 1) |
+| Suppression d'acteur : dernier admin, Personne partagée | 🔵 ouvert | LOT 2 (item 2) |
+| N+1 / pagination bornée / index (avec mesures) | 🔵 ouvert | LOT 2 (item 4) |
 
 ## Prochain lot
 
-**LOT_1 — fiabilité et optimisation** (ne démarrer qu'après validation du
-propriétaire). Voir `LOT_0.md` § 6 pour les tâches ordonnées et les critères
-de validation.
+**LOT_2 — fiabilité et optimisation (fin)** : MediaWorker, suppression d'acteur
+(dernier admin / Personne partagée), Flyway + `ddl-auto=validate` en production,
+N+1/pagination/index avec mesures. Voir `LOT_1.md` § 6 (tâches ordonnées et
+critères de validation). LOT 1 validé par le propriétaire (partie commerce
+seulement — items 1→3).
 
 ## Leçons CI (à ne pas réapprendre)
 
@@ -63,6 +69,12 @@ de validation.
 5. `@WebMvcTest` ne charge pas les `@Component` : `AccesGuard` (SpEL
    `@accesGuard`) est importé via `SecurityWebTest`.
 6. Vérifier les signatures réelles avant d'écrire les tests (`generateToken`
-   prend `Set<String>` ; l'enum `Permission` ne contient pas `MEDIA_PUBLIER`).
+   prend `Set<String>` ; l'enum `Permission` ne contient pas `MEDIA_PUBLIER` ;
+   `PaypalRes.transactionId` est un `Long`).
 7. Pas de JDK/Maven local ni d'accès Maven Central dans le sandbox : toute
    validation passe par la CI GitHub Actions.
+8. Matcher Mockito sur paramètre **primitif** (`long`) : `any()` renvoie null
+   → NPE d'unboxing qui corrompt l'état des matchers **et des tests suivants**
+   (`InvalidUseOfMatchers` en cascade) → `anyLong()`.
+9. Les `@Value` de champs ne sont pas injectés hors Spring : en test unitaire
+   pur, utiliser `ReflectionTestUtils.setField(...)`.
