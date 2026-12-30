@@ -7,9 +7,9 @@
 ## Repères courants
 
 - **Branche de travail** : `arena/1b1254b7-gestion-api` (ne jamais pousser sur `main`)
-- **Commit de tête** : `0521237` (LOT 5)
-- **CI** : verte — run GitHub Actions `52779236550`, **192 tests, 0 échec**
-  (dont intégration PostgreSQL réel : Flyway + update/validate + seeds ; fumée
+- **Commit de tête** : `895578f` (LOT 6 ; docs : ce commit)
+- **CI** : verte — run GitHub Actions `52785326813`, **198 tests, 0 échec**
+  (dont intégration PostgreSQL réel, Redis réel — quota distribué, et fumée
   sous charge : app réelle, 100 requêtes concourantes, 0 5xx)
 - **Workflow** : `.github/workflows/ci.yml` (JDK 21 temurin, `mvn -B verify`,
   annotations MVN_SUMMARY / MVN_ERRORS mono-ligne via `tr '\n' '|'` — indispensable :
@@ -52,11 +52,15 @@
 
 ## Prochain lot
 
-**AUCUN** — cahier initial (étape 0, LOT 1, LOT 2) + LOT 3 (déploiement vérifié)
-+ LOT 4 (seeds base fraîche, quota téléchargements, fix `ResponseStatusException`
-masquée en 500) + LOT 5 (i18n contrat français, fumée sous charge) : tout est
-livré, CI verte (192 tests). Suites possibles : externalisation des messages
-métier, quota distribué (Redis), benchmark dédié sur recette.
+**AUCUN prescrit** — cahier initial (étape 0, LOT 1, LOT 2) + LOT 3 (déploiement
+vérifié) + LOT 4 (seeds fraîche, quota téléchargements, fix `ResponseStatusException`
+masquée en 500) + LOT 5 (i18n contrat français, fumée sous charge) + LOT 6
+(43 messages métier externalisés, quota distribué optionnel Redis, procédure
+benchmark recette) : tout est livré, CI verte (198 tests).
+
+Reste [À CONFIRMER] : bench N+1 sur recette ; benchmark dédié non exécuté
+(procédure : `docs/benchmark_recette.md`) ; quota Redis en vrai multi-instances ;
+bench candidats : mapper IAE/ISE métier vers 4xx, externaliser notifications.
 
 ## Leçons CI (à ne pas réapprendre)
 
