@@ -91,7 +91,7 @@ class ActeurAccesClientSelfTest extends BaseWebSecurityTest {
         mockMvc.perform(MockMvcRequestBuilders.get("/api/acteurs/3/acces")
                         .header("Authorization",
                                 "Bearer " + jwt.generateToken(1L, "staff", "Staff", "STAFF",
-                                        Set.of(RoleActeur.Permission.ACTEUR_READ))))
+                                        Set.of("ACTEUR_READ"))))
                 .andExpect(status().isOk());
     }
 

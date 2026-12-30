@@ -238,11 +238,12 @@ class MediaPerimetreSecurityTest extends BaseWebSecurityTest {
 
     @Test
     void confirm_parLeModerateur_repond204() throws Exception {
-        stubRole(RoleActeur.Permission.MEDIA_PUBLIER);
+        // Modération = autorités ALL / MEDIA_VALIDER / MEDIA_PUBLIER… (ici ALL)
+        stubRole(RoleActeur.Permission.ALL);
         when(mediaRepo.findById(5L)).thenReturn(Optional.of(mediaPrive(99L)));
 
         mockMvc.perform(MockMvcRequestBuilders.post("/api/media/5/confirm")
-                        .header("Authorization", bearerStaff("STAFF", Set.of("MEDIA_PUBLIER"))))
+                        .header("Authorization", bearerStaff("STAFF", Set.of("ALL"))))
                 .andExpect(status().isNoContent());
 
         verify(mediaService).confirmUpload(5L);
