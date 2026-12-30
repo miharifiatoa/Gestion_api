@@ -55,6 +55,10 @@ public class AuthController {
     @Value("${app.login.max-attempts:5}")
     private int loginMaxAttempts;
 
+    /** Limite de demandes de reset password par acteur et par heure (anti brute-force). */
+    @Value("${app.reset.max-requests-per-hour:3}")
+    private int resetMaxRequests;
+
     /**
      * Secret d'environnement requis pour initier le premier admin-sys
      * (POST /api/auth/init) et pour le bootstrap implicite admin/admin lors
@@ -276,16 +280,36 @@ public class AuthController {
 
     @Operation(summary = "Inscription - nécessite système initialisé")
     @PostMapping("/register")
-    public ResponseEntity<?> register(@RequestBody Acteur acteur) {
+    public ResponseEntity<?> register(@RequestBody RegisterRequest req) {
         if (!firstAdminService.isInitialized()) {
             return ResponseEntity.status(403)
                     .body(Map.of("message", "Système non initialisé - appelez /api/auth/init d'abord"));
         }
-        if (acteurRepository.existsByNomUtilisateur(acteur.getNomUtilisateur())) {
+        if (req.nomUtilisateur() == null || req.nomUtilisateur().isBlank()) {
+            return ResponseEntity.badRequest().body(Map.of("message", "nomUtilisateur requis"));
+        }
+        if (req.motDePasse() == null || req.motDePasse().length() < 8) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Mot de passe trop court (8 caractères min.)"));
+        }
+        if (acteurRepository.existsByNomUtilisateur(req.nomUtilisateur())) {
             return ResponseEntity.status(409).body(Map.of("message", "Nom d'utilisateur déjà pris"));
         }
-        acteur.setIdActeur(null);
-        acteur.setMotDePasse(passwordEncoder.encode(acteur.getMotDePasse()));
+
+        // Construction explicite d'un acteur : aucun champ sensible (idActeur, actif,
+        // role, permissions...) n'est pris directement du corps de requête (protection
+        // contre l'assignation massive).
+        RoleActeur role = roleRepo.findById(req.idRoleActeur())
+                .orElseThrow(() -> new RuntimeException("Rôle invalide"));
+        Acteur acteur = new Acteur();
+        acteur.setNomUtilisateur(req.nomUtilisateur());
+        acteur.setMotDePasse(passwordEncoder.encode(req.motDePasse()));
+        acteur.setActif(true);
+        acteur.setRole(role);
+        if (req.idPersonne() != null) {
+            org.solohotseApi.entity.Personne p = new org.solohotseApi.entity.Personne();
+            p.setIdPersonne(req.idPersonne());
+            acteur.setPersonne(p);
+        }
         return ResponseEntity.ok(acteurRepository.save(acteur));
     }
 
@@ -297,6 +321,14 @@ public class AuthController {
         acteurRepository.findByPersonneEmail(req.email())
                 .filter(a -> Boolean.TRUE.equals(a.getActif()) && !estClient(a))
                 .ifPresent(a -> {
+                    // Limitation anti-brute-force : trop de demandes récentes valides → refus.
+                    long recents = tokenRepository.countByActeur_IdActeurAndUsedFalseAndExpiryDateAfter(
+                            a.getIdActeur(), LocalDateTime.now().minusHours(1));
+                    if (recents >= resetMaxRequests) {
+                        log.warn("Demande reset password ignorée (trop de demandes) pour acteur #{}", a.getIdActeur());
+                        return;
+                    }
+
                     byte[] b = new byte[32];
                     secureRandom.nextBytes(b);
                     String raw = Base64.getUrlEncoder().withoutPadding().encodeToString(b);
