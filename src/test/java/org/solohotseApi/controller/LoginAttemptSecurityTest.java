@@ -1,5 +1,6 @@
 package org.solohotseApi.controller;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.solohotseApi.BaseWebSecurityTest;
 import org.solohotseApi.entity.Acteur;
@@ -9,10 +10,10 @@ import org.solohotseApi.security.AuthResponseFactory;
 import org.solohotseApi.security.LoginAttemptService;
 import org.solohotseApi.service.AccesService;
 import org.solohotseApi.service.FirstAdminService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.TestPropertySource;
@@ -29,10 +30,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * Le service LoginAttemptService est désormais appelé lors du login :
  * après {@code app.login.max-attempts} échecs consécutifs, le compte est
- * verrouillé (HTTP 423). On utilise l'implémentation réelle (en mémoire).
+ * verrouillé (HTTP 423). On utilise l'implémentation réelle (en mémoire),
+ * fournie par {@link org.solohotseApi.SecurityTestConfig}.
  */
 @WebMvcTest(controllers = AuthController.class)
-@Import(LoginAttemptService.class)
 @TestPropertySource(properties = "app.login.max-attempts=3")
 class LoginAttemptSecurityTest extends BaseWebSecurityTest {
 
@@ -45,8 +46,13 @@ class LoginAttemptSecurityTest extends BaseWebSecurityTest {
     @MockBean private ApplicationEventPublisher events;
     @MockBean private AccesService accesService;
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     private LoginAttemptService loginAttempts;
+
+    @BeforeEach
+    void resetCompteurs() {
+        loginAttempts.clear();
+    }
 
     private Acteur acteurActifNonClient() {
         RoleActeur role = new RoleActeur();
