@@ -91,7 +91,7 @@ class LoginAttemptSecurityTest extends BaseWebSecurityTest {
         when(acteurRepository.findByNomUtilisateur(anyString()))
                 .thenReturn(Optional.of(acteurActifNonClient()));
         when(passwordEncoder.matches(anyString(), anyString())).thenReturn(true);
-        when(authFactory.of(any(), any(Boolean.class), any())).thenReturn(Map.of("token", "x"));
+        when(authFactory.of(any(), any(Boolean.class), any(Map.class))).thenReturn(Map.of("token", "x"));
 
         mockMvc.perform(MockMvcRequestBuilders.post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
