@@ -65,6 +65,7 @@ class LoginAttemptSecurityTest extends BaseWebSecurityTest {
         a.setIdActeur(1L);
         a.setNomUtilisateur("staff");
         a.setActif(true);
+        a.setMotDePasse("hash-de-test");
         a.setRole(role);
         return a;
     }
