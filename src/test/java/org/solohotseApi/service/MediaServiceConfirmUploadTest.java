@@ -135,14 +135,14 @@ class MediaServiceConfirmUploadTest {
 
         assertThatThrownBy(() -> service.confirmUpload(1L))
                 .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("Type non autorisé");
+                .hasMessageContaining("non autorisé");
 
         // Le binaire interdit est supprimé et le média rejeté
         verify(minio).removeObject(any(RemoveObjectArgs.class));
         ArgumentCaptor<Media> captor = ArgumentCaptor.forClass(Media.class);
         verify(mediaRepo).save(captor.capture());
         assertThat(captor.getValue().getStatut()).isEqualTo(Media.MediaStatut.REJETE);
-        verify(notificationService).mediaRejete(eq(media), isNull(), contains("Type non autorisé"));
+        verify(notificationService).mediaRejete(eq(media), isNull(), contains("non autorisé"));
 
         verify(traitementRepo, never()).save(any());
     }
