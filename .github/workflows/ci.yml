@@ -32,6 +32,9 @@ jobs:
           status=${PIPESTATUS[0]}
           summary=$(grep -E 'Tests run:|BUILD (SUCCESS|FAILURE)' mvn-verify.log | tail -60)
           echo "::notice title=MVN_SUMMARY::exit=${status}%0A${summary}"
+          total=$(grep -E '^\[INFO\] Tests run: [0-9]+, Failures' mvn-verify.log | tail -1 | tr '\n' ' ')
+          itest=$(grep -iE 'Tests run:.*PostgresSchema' mvn-verify.log | tail -1 | tr '\n' ' ')
+          echo "::notice title=MVN_TOTAL::${total} integration=${itest:-absent}"
           if [ "$status" -ne 0 ]; then
             # Les annotations ::error sont tronquées au premier saut de ligne :
             # on joint les lignes avec '|' pour livrer le détail complet.
