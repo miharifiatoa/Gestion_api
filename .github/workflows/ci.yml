@@ -15,4 +15,14 @@ jobs:
           java-version: '21'
           cache: maven
       - name: Build and verify
-        run: mvn -B verify
+        run: |
+          set -o pipefail
+          mvn -B verify 2>&1 | tee mvn-verify.log
+          status=${PIPESTATUS[0]}
+          summary=$(grep -E 'Tests run:|BUILD (SUCCESS|FAILURE)' mvn-verify.log | tail -60)
+          echo "::notice title=MVN_SUMMARY::exit=${status}%0A${summary}"
+          if [ "$status" -ne 0 ]; then
+            errors=$(grep -E '^\[ERROR\]|Caused by:|Failed to execute|<<< (FAILURE|ERROR)' mvn-verify.log | tail -40)
+            echo "::error title=MVN_ERRORS::${errors}"
+          fi
+          exit "$status"
