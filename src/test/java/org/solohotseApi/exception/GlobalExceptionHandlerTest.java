@@ -112,7 +112,7 @@ class GlobalExceptionHandlerTest {
             java.util.Map<String, Object> body = (java.util.Map<String, Object>) resp.getBody();
             assertThat(body.get("message")).isEqualTo("Erreur interne du serveur");
         } finally {
-            org.springframework.context.i18n.LocaleContextHolder.reset();
+            org.springframework.context.i18n.LocaleContextHolder.resetLocaleContext();
         }
     }
 
@@ -126,7 +126,7 @@ class GlobalExceptionHandlerTest {
             java.util.Map<String, Object> body = (java.util.Map<String, Object>) resp.getBody();
             assertThat(body.get("message")).isEqualTo("Access denied");
         } finally {
-            org.springframework.context.i18n.LocaleContextHolder.reset();
+            org.springframework.context.i18n.LocaleContextHolder.resetLocaleContext();
         }
     }
 
@@ -140,7 +140,7 @@ class GlobalExceptionHandlerTest {
             java.util.Map<String, Object> body = (java.util.Map<String, Object>) resp.getBody();
             assertThat(body.get("message")).isEqualTo("Ressource introuvable");
         } finally {
-            org.springframework.context.i18n.LocaleContextHolder.reset();
+            org.springframework.context.i18n.LocaleContextHolder.resetLocaleContext();
         }
     }
 }
