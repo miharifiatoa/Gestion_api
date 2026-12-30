@@ -23,7 +23,8 @@ import java.lang.annotation.Target;
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
 @Import({SecurityConfig.class, JwtAuthenticationFilter.class, SecurityTestConfig.class,
-        org.solohotseApi.security.AccesGuard.class})
+        org.solohotseApi.security.AccesGuard.class,
+        org.solohotseApi.i18n.Messages.class})   // dépendance du GlobalExceptionHandler (advice chargé en tranche web)
 @TestPropertySource(properties = {
         "app.jwt.secret=test-secret-pour-les-tests-securises-0123456789",
         "app.otp.secret=test-otp-secret-pour-les-tests-securises-0123456789",
