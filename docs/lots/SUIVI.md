@@ -7,8 +7,8 @@
 ## Repères courants
 
 - **Branche de travail** : `arena/1b1254b7-gestion-api` (ne jamais pousser sur `main`)
-- **Commit de tête** : `76b7285` (LOT 1 partie 1)
-- **CI** : verte — run GitHub Actions `52729439114`, **140 tests, 0 échec** (mvn verify)
+- **Commit de tête** : `86f29da` (LOT 2)
+- **CI** : verte — run GitHub Actions `52734667162`, **174 tests, 0 échec** (mvn verify)
 - **Workflow** : `.github/workflows/ci.yml` (JDK 21 temurin, `mvn -B verify`,
   annotations MVN_SUMMARY / MVN_ERRORS mono-ligne via `tr '\n' '|'` — indispensable :
   les annotations GHA sont tronquées au premier saut de ligne)
@@ -43,18 +43,18 @@
 | Initiation paiement sans verrou de commande | ✅ résolu (LOT 1.1) | commit `6557cf3` + `PaiementServicePspSimuleTest` |
 | Montant PayPal jamais rapproché côté serveur | ✅ résolu (LOT 1.1) | commit `6557cf3`/`eb7c2f8` + `PaiementServicePspSimuleTest` |
 | Tests comportement prix/commande/paiement (PSP simulé) | ✅ fait (LOT 1.1) | `TarifServicePrixTest`, `CommandeServicePassageTest`, `CommandeControllerRefusTest`, `PaiementServicePspSimuleTest` |
-| ddl-auto=update, pas de migrations Flyway | 🔵 ouvert | LOT 2 (item 3) |
-| MediaWorker : verrouillage + transaction | 🔵 ouvert | LOT 2 (item 1) |
-| Suppression d'acteur : dernier admin, Personne partagée | 🔵 ouvert | LOT 2 (item 2) |
-| N+1 / pagination bornée / index (avec mesures) | 🔵 ouvert | LOT 2 (item 4) |
+| ddl-auto=update, pas de migrations Flyway | ✅ résolu (LOT 2) | commit `f71d614` → pom/properties/migrations gardées + `FlywayConfigTest` |
+| MediaWorker : verrouillage + transaction | ✅ résolu (LOT 2) | commit worker + `MediaWorkerVerrouTest` (réservation transactionnelle, RUNNING persisté avant travail, reprise des bloqués) |
+| Suppression d'acteur : dernier admin, Personne partagée | ✅ résolu (LOT 2) | commit acteur + `ActeurSuppressionProtectionTest` (409 dernier admin, personne partagée conservée) |
+| N+1 / pagination bornée / index (avec mesures) | ✅ résolu (LOT 2) | `mesCommandes` 1+N→1 (join fetch), `/api/search/*` plafonné à 50 (`PageablesTest`), index `media_traitement(id_media, statut)` + `SchemaLot2Test` |
 
 ## Prochain lot
 
-**LOT_2 — fiabilité et optimisation (fin)** : MediaWorker, suppression d'acteur
-(dernier admin / Personne partagée), Flyway + `ddl-auto=validate` en production,
-N+1/pagination/index avec mesures. Voir `LOT_1.md` § 6 (tâches ordonnées et
-critères de validation). LOT 1 validé par le propriétaire (partie commerce
-seulement — items 1→3).
+**AUCUN** — le cahier est terminé : étape 0 (`LOT_0.md`) + fiabilité/optimisation
+1→3 (`LOT_1.md`) + 4→7 (`LOT_2.md`), CI verte (run `52734667162`, 174 tests).
+Les suites possibles (nouveau cahier à la demande) sont listées dans `LOT_2.md` § 6.
+Points [À CONFIRMER] à traiter : bench N+1 sur recette, tâches RUNNING legacy au
+premier déploiement Flyway, `FLYWAY_BASELINE_VERSION` côté ops.
 
 ## Leçons CI (à ne pas réapprendre)
 
