@@ -29,8 +29,20 @@ public class MinioConfig {
     @Bean
     CommandLineRunner initBucket(MinioClient minio, @Value("${minio.bucket}") String bucket) {
         return args -> {
-            if (!minio.bucketExists(BucketExistsArgs.builder().bucket(bucket).build())) {
-                minio.makeBucket(MakeBucketArgs.builder().bucket(bucket).build());
+            // Le stockage objet ne doit pas empêcher le démarrage de l'API :
+            // une coupure MinIO au boot ne doit pas rendre l'application
+            // irrécupérable (orchestrateur relancera les conteneurs, la première
+            // opération média renverra une erreur claire en attendant).
+            try {
+                if (!minio.bucketExists(BucketExistsArgs.builder().bucket(bucket).build())) {
+                    minio.makeBucket(MakeBucketArgs.builder().bucket(bucket).build());
+                }
+                org.slf4j.LoggerFactory.getLogger(MinioConfig.class)
+                        .info("Bucket MinIO « {} » vérifié/créé.", bucket);
+            } catch (Exception e) {
+                org.slf4j.LoggerFactory.getLogger(MinioConfig.class)
+                        .warn("MinIO injoignable au démarrage (bucket « {} » non vérifié) : {}",
+                                bucket, e.getMessage());
             }
         };
     }
