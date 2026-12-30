@@ -23,11 +23,18 @@ class GlobalExceptionHandlerTest {
         s.setBasename("classpath:/messages");
         s.setDefaultEncoding("UTF-8");
         s.setFallbackToSystemLocale(false);
+        s.setDefaultLocale(java.util.Locale.FRENCH);
         return s;
+    }
+
+    /** Le contrat {message} est en français : la locale est posée explicitement (JVM du runner = en_US). */
+    private static void localeFrancaise() {
+        org.springframework.context.i18n.LocaleContextHolder.setLocale(java.util.Locale.FRENCH);
     }
 
     @Test
     void erreur500_neRevelePasLeMessageTechnique() {
+        localeFrancaise();
         Exception ex = new RuntimeException("connexion base de données refusée: jdbc:postgresql://10.0.0.5/admin");
         ResponseEntity<?> resp = handler.handleGlobal(ex);
 
@@ -40,6 +47,7 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void erreur404Metier_messageStable() {
+        localeFrancaise();
         ResponseEntity<?> resp = handler.handleNotFound(new jakarta.persistence.EntityNotFoundException("Media #42 missing"));
         assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         @SuppressWarnings("unchecked")
@@ -49,6 +57,7 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void responseStatusException_conserveLeStatutVouluEtLeMotif() {
+        localeFrancaise();
         // Sans ce handler, le catch-all Exception.class renvoyait un 500 qui
         // masquait le statut voulu (404/409/422/429/502…).
         org.springframework.web.server.ResponseStatusException ex =
@@ -66,6 +75,7 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void responseStatusException_sansMotif_messageGenerique() {
+        localeFrancaise();
         org.springframework.web.server.ResponseStatusException ex =
                 new org.springframework.web.server.ResponseStatusException(
                         org.springframework.http.HttpStatus.NOT_FOUND);
@@ -79,6 +89,7 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void accesRefuse_repond403SansDetailTechnique() {
+        localeFrancaise();
         // Un garde-fou de périmètre (scope.require*) ne doit PAS tomber dans le 500 générique
         org.springframework.security.access.AccessDeniedException ex =
                 new org.springframework.security.access.AccessDeniedException(

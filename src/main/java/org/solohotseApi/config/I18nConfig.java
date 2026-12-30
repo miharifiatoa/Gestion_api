@@ -27,6 +27,8 @@ public class I18nConfig {
         s.setDefaultEncoding("UTF-8");
         // Jamais la locale système : le fallback doit rester le français du contrat
         s.setFallbackToSystemLocale(false);
+        // Tout locale non traduite (ex. mg) retombe sur le français du contrat
+        s.setDefaultLocale(Locale.FRENCH);
         return s;
     }
 
