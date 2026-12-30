@@ -50,6 +50,10 @@ public class AuthController {
     private final ApplicationEventPublisher events;
     private final SecureRandom secureRandom = new SecureRandom();
     private final AccesService accesService;
+    private final org.solohotseApi.security.LoginAttemptService loginAttempts;
+
+    @Value("${app.login.max-attempts:5}")
+    private int loginMaxAttempts;
 
     /**
      * Secret d'environnement requis pour initier le premier admin-sys
@@ -198,6 +202,12 @@ public class AuthController {
 
         Acteur acteur = acteurRepository.findByNomUtilisateur(req.nomUtilisateur()).orElse(null);
 
+        // Anti brute-force : le compte est verrouillé après trop d'échecs.
+        String cle = req.nomUtilisateur();
+        if (loginAttempts.estVerrouille(cle)) {
+            return ResponseEntity.status(423).body(Map.of("message", "Compte temporairement verrouillé"));
+        }
+
         boolean ok = acteur != null
                 && Boolean.TRUE.equals(acteur.getActif())
                 && !estClient(acteur)
@@ -205,8 +215,14 @@ public class AuthController {
 
         if (!ok) {
             log.debug("Login échoué pour '{}'", req.nomUtilisateur());
+            boolean verrouille = loginAttempts.echec(cle, loginMaxAttempts);
+            if (verrouille) {
+                return ResponseEntity.status(423).body(Map.of("message", "Compte temporairement verrouillé"));
+            }
             return ResponseEntity.status(401).body(Map.of("message", "Identifiants invalides"));
         }
+
+        loginAttempts.succes(cle);
 
         boolean isFirstLogin = "admin".equals(acteur.getNomUtilisateur())
                 && passwordEncoder.matches("admin", acteur.getMotDePasse());
