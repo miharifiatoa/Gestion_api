@@ -26,7 +26,12 @@ public class Messages {
 
     public String t(String cle, Object... args) {
         Locale demandee = LocaleContextHolder.getLocale();
-        Locale locale = "en".equalsIgnoreCase(demandee.getLanguage()) ? demandee : Locale.FRENCH;
+        // Anglais UNIQUEMENT sur demande explicite "en" (le resolver HTTP renvoie
+        // un en simple) — PAS pour la locale par défaut de la JVM (ex. en_US),
+        // sinon un serveur anglophone servirait l'anglais au lieu du contrat.
+        boolean anglaisExplicite = "en".equalsIgnoreCase(demandee.getLanguage())
+                && demandee.getCountry().isEmpty();
+        Locale locale = anglaisExplicite ? demandee : Locale.FRENCH;
         // Sans arguments : pas de MessageFormat (les apostrophes restent littérales).
         Object[] params = (args == null || args.length == 0) ? null : args;
         return source.getMessage(cle, params, cle, locale);
