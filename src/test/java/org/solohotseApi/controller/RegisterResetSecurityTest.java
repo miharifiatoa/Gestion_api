@@ -62,6 +62,7 @@ class RegisterResetSecurityTest extends BaseWebSecurityTest {
         when(firstAdminService.isInitialized()).thenReturn(true);
         when(acteurRepository.existsByNomUtilisateur(anyString())).thenReturn(false);
         when(roleActeurRepository.findById(7L)).thenReturn(Optional.of(roleStaff()));
+        when(passwordEncoder.encode(anyString())).thenReturn("hash-encoded");
         when(acteurRepository.save(any(Acteur.class))).thenAnswer(inv -> inv.getArgument(0));
 
         String body = "{\"nomUtilisateur\":\"nouveau\",\"motDePasse\":\"secret123\",\"idRoleActeur\":7,\"idPersonne\":null}";
