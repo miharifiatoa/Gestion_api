@@ -14,8 +14,18 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+      - name: Diagnostic Docker (pour Testcontainers)
+        shell: bash
+        run: |
+          set +e
+          d=$(docker info 2>&1 | head -4 | tr '\n' '|' )
+          s=$(ls -l /var/run/docker.sock 2>&1 | tr '\n' '|')
+          echo "::notice title=DOCKER_DIAG::${d} socket=${s}"
+
       - name: Build and verify
         shell: bash
+        env:
+          TESTCONTAINERS_RYUK_DISABLED: true
         run: |
           set +e
           mvn -B verify 2>&1 | tee mvn-verify.log
