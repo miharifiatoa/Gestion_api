@@ -94,9 +94,14 @@ public class MediaController {
     // ── 1. Préparation de l'upload ──────────────────────────────────────
 
     @PostMapping("/uploads")
-    public PrepareRes prepare(@RequestBody PrepareReq req) throws Exception {
-        var p = mediaService.prepareUpload(req.filename(), req.mime(), req.taille(), req.titre(), req.description());
-        return new PrepareRes(p.idMedia(), p.objectKey(), p.url(), p.expiresInSeconds());
+    public ResponseEntity<?> prepare(@RequestBody PrepareReq req) throws Exception {
+        try {
+            var p = mediaService.prepareUpload(req.filename(), req.mime(), req.taille(), req.titre(), req.description());
+            return ResponseEntity.ok(new PrepareRes(p.idMedia(), p.objectKey(), p.url(), p.expiresInSeconds()));
+        } catch (IllegalArgumentException e) {
+            // ex. taille déclarée au-delà du plafond app.upload.max-size-mb
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+        }
     }
 
     // ── 2. Confirmation de l'upload (MinIO + Tika, PAS de pipeline) ─────
@@ -107,12 +112,26 @@ public class MediaController {
      * un administrateur doit valider via {@code POST /{id}/valider}.
      */
     @PostMapping("/{id}/confirm")
-    public ResponseEntity<?> confirm(@PathVariable Long id) throws Exception {
+    public ResponseEntity<?> confirm(@PathVariable Long id,
+                                     @AuthenticationPrincipal Long idActeur,
+                                     Authentication auth) throws Exception {
+        Media media = mediaRepo.findById(id).orElse(null);
+        if (media == null || media.getSupprimeLe() != null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", "Média introuvable"));
+        }
+        // Seul l'auteur du dépôt ou la modération peut confirmer l'upload :
+        // un contributeur ne peut pas confirmer le média d'un autre.
+        boolean moderation = auth != null && auth.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority).anyMatch(ADMIN_AUTHORITIES::contains);
+        if (!moderation && (idActeur == null || !Objects.equals(media.getIdAuteur(), idActeur))) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("message", "Seul l'auteur du média ou un modérateur peut confirmer l'upload"));
+        }
         try {
             mediaService.confirmUpload(id);
             return ResponseEntity.noContent().build();
         } catch (SecurityException e) {
-            // Type de fichier non autorisé (Tika) : refus technique côté serveur
+            // Type de fichier non autorisé ou taille hors plafond : refus côté serveur
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("message", e.getMessage()));
         } catch (IllegalStateException e) {
             return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));

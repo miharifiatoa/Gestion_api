@@ -40,7 +40,8 @@ public class NotificationController {
     @PatchMapping("/{id}/lue")
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<Void> marquerLue(@PathVariable Long id) {
-        service.marquerLue(id);
+        // Le service vérifie que la notification est destinée à CET acteur (sinon 403).
+        service.marquerLue(id, CurrentActeur.requireId());
         return ResponseEntity.noContent().build();
     }
 

@@ -135,6 +135,18 @@ public class SecurityConfig {
                             .hasAnyAuthority("ACTEUR_WRITE", "ALL");
 
                     /* ═══════════════════════════════════════════════════
+                       ACCÈS ACTEUR (périmètre) — avant la règle générique
+                       /api/acteurs/** : un acteur peut consulter SON propre
+                       périmètre (self vérifié par @PreAuthorize/@accesGuard),
+                       même client. Les écritures restent au personnel.
+                       ═══════════════════════════════════════════════════ */
+                    auth.requestMatchers(HttpMethod.GET,
+                            "/api/acteurs/*/acces", "/api/acteurs/*/acces/**")
+                            .authenticated();
+                    auth.requestMatchers("/api/acteurs/*/acces", "/api/acteurs/*/acces/**")
+                            .hasAnyAuthority("ACTEUR_WRITE", "ALL");
+
+                    /* ═══════════════════════════════════════════════════
                        PERSONNEL uniquement — ACTEURS
                        ═══════════════════════════════════════════════════ */
                     auth.requestMatchers(HttpMethod.GET, "/api/acteurs/**").access(STAFF_ONLY);
@@ -197,11 +209,6 @@ public class SecurityConfig {
                             "/api/media-taxons/**",
                             "/api/media/classifications/**"
                     ).access(STAFF_ONLY);
-
-                    auth.requestMatchers(HttpMethod.GET, "/api/acteurs/*/acces/**")
-                            .hasAnyAuthority("ACTEUR_READ","ALL");   // self → autorisé par @PreAuthorize
-                    auth.requestMatchers("/api/acteurs/*/acces/**")
-                            .hasAnyAuthority("ACTEUR_WRITE","ALL");
 
                     /* ═══════════════════════════════════════════════════
                        PAR DÉFAUT : refusé aux clients

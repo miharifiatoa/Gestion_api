@@ -317,6 +317,7 @@ public class AuthController {
 
     @Operation(summary = "Demander un lien de réinitialisation")
     @PostMapping("/forgot-password")
+    @Transactional
     public ResponseEntity<?> forgotPassword(@RequestBody ForgotPasswordRequest req) {
         acteurRepository.findByPersonneEmail(req.email())
                 .filter(a -> Boolean.TRUE.equals(a.getActif()) && !estClient(a))
@@ -328,6 +329,10 @@ public class AuthController {
                         log.warn("Demande reset password ignorée (trop de demandes) pour acteur #{}", a.getIdActeur());
                         return;
                     }
+
+                    // Les anciens liens deviennent inutilisables : seul le plus
+                    // récent reste valable.
+                    tokenRepository.invaliderTousNonUtilises(a.getIdActeur());
 
                     byte[] b = new byte[32];
                     secureRandom.nextBytes(b);
@@ -352,6 +357,7 @@ public class AuthController {
 
     @Operation(summary = "Réinitialiser le mot de passe")
     @PostMapping("/reset-password")
+    @Transactional
     public ResponseEntity<?> resetPassword(@RequestBody ResetPasswordRequest req) {
         if (req.token() == null || req.token().isBlank()) {
             return ResponseEntity.badRequest().body(Map.of("message", "Token requis"));
@@ -376,8 +382,9 @@ public class AuthController {
         acteur.setMotDePasse(passwordEncoder.encode(req.nouveauMotDePasse()));
         acteurRepository.save(acteur);
 
-        reset.setUsed(true);
-        tokenRepository.save(reset);
+        // Invalide le token utilisé ET tout autre lien encore valable de cet
+        // acteur : une fois le mot de passe changé, aucun ancien lien ne marche.
+        tokenRepository.invaliderTousNonUtilises(acteur.getIdActeur());
 
         log.info("Mot de passe réinitialisé pour acteur #{}", acteur.getIdActeur());
 

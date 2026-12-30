@@ -227,6 +227,7 @@ class MediaPerimetreSecurityTest extends BaseWebSecurityTest {
     @Test
     void confirm_ok_repond204() throws Exception {
         stubRole(RoleActeur.Permission.MEDIA_WRITE);
+        when(mediaRepo.findById(5L)).thenReturn(Optional.of(mediaPrive(1L)));
 
         mockMvc.perform(MockMvcRequestBuilders.post("/api/media/5/confirm")
                         .header("Authorization", bearerStaff("STAFF", Set.of("MEDIA_WRITE"))))
@@ -236,8 +237,45 @@ class MediaPerimetreSecurityTest extends BaseWebSecurityTest {
     }
 
     @Test
+    void confirm_parLeModerateur_repond204() throws Exception {
+        stubRole(RoleActeur.Permission.MEDIA_PUBLIER);
+        when(mediaRepo.findById(5L)).thenReturn(Optional.of(mediaPrive(99L)));
+
+        mockMvc.perform(MockMvcRequestBuilders.post("/api/media/5/confirm")
+                        .header("Authorization", bearerStaff("STAFF", Set.of("MEDIA_PUBLIER"))))
+                .andExpect(status().isNoContent());
+
+        verify(mediaService).confirmUpload(5L);
+    }
+
+    @Test
+    void confirm_parUnContributeurDAutrui_repond403() throws Exception {
+        stubRole(RoleActeur.Permission.MEDIA_WRITE);
+        when(mediaRepo.findById(5L)).thenReturn(Optional.of(mediaPrive(99L)));
+
+        mockMvc.perform(MockMvcRequestBuilders.post("/api/media/5/confirm")
+                        .header("Authorization", bearerStaff("STAFF", Set.of("MEDIA_WRITE"))))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message")
+                        .value("Seul l'auteur du média ou un modérateur peut confirmer l'upload"));
+
+        verify(mediaService, never()).confirmUpload(anyLong());
+    }
+
+    @Test
+    void confirm_mediaIntrouvable_repond404() throws Exception {
+        stubRole(RoleActeur.Permission.MEDIA_WRITE);
+        when(mediaRepo.findById(5L)).thenReturn(Optional.empty());
+
+        mockMvc.perform(MockMvcRequestBuilders.post("/api/media/5/confirm")
+                        .header("Authorization", bearerStaff("STAFF", Set.of("MEDIA_WRITE"))))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
     void confirm_typeNonAutorise_repond403() throws Exception {
         stubRole(RoleActeur.Permission.MEDIA_WRITE);
+        when(mediaRepo.findById(5L)).thenReturn(Optional.of(mediaPrive(1L)));
         doThrow(new SecurityException("Type de fichier non autorisé : application/zip"))
                 .when(mediaService).confirmUpload(5L);
 

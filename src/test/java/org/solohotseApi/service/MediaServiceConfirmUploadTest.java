@@ -15,6 +15,8 @@ import org.solohotseApi.repository.MediaMetadonneesRepository;
 import org.solohotseApi.repository.MediaRepository;
 import org.solohotseApi.repository.MediaTraitementRepository;
 import org.mockito.ArgumentCaptor;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.io.ByteArrayInputStream;
 import java.util.Optional;
@@ -63,7 +65,7 @@ class MediaServiceConfirmUploadTest {
     private final MediaMetadonneesRepository metadonneesRepo = mock(MediaMetadonneesRepository.class);
 
     private final MediaService service = new MediaService(
-            minio, "bucket-test", 15,
+            minio, "bucket-test", 15, 1,   // plafond volontairement réduit : 1 Mo
             mediaRepo, fichierRepo, lienRepo, traitementRepo, notificationService, metadonneesRepo);
 
     /** Flux GetObjectResponse qui délègue à un ByteArrayInputStream réel (Tika lit de vrais octets). */
@@ -156,6 +158,45 @@ class MediaServiceConfirmUploadTest {
                 .hasMessageContaining("introuvable");
 
         verify(traitementRepo, never()).save(any());
+    }
+
+    @Test
+    void confirmUpload_tailleReelleAuDelaDuPlafond_rejeteEtSupprimeLeBinaire() throws Exception {
+        Media media = mediaAvecOriginal();
+
+        // La taille déclarée était honnête, mais le PUT a déposé 2 Mo (> 1 Mo)
+        StatObjectResponse stat = mock(StatObjectResponse.class);
+        when(stat.size()).thenReturn(2L * 1024 * 1024);
+        when(minio.statObject(any(StatObjectArgs.class))).thenReturn(stat);
+
+        assertThatThrownBy(() -> service.confirmUpload(1L))
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("trop volumineux");
+
+        verify(minio).removeObject(any(RemoveObjectArgs.class));
+        ArgumentCaptor<Media> captor = ArgumentCaptor.forClass(Media.class);
+        verify(mediaRepo).save(captor.capture());
+        assertThat(captor.getValue().getStatut()).isEqualTo(Media.MediaStatut.REJETE);
+        verify(notificationService).mediaRejete(eq(media), isNull(), contains("trop volumineux"));
+        verify(traitementRepo, never()).save(any());
+        // Pas de lecture Tika : on a refusé avant toute autre vérification
+        verify(minio, never()).getObject(any(GetObjectArgs.class));
+    }
+
+    @Test
+    void prepareUpload_tailleDeclareeHorsPlafond_estRefusee() throws Exception {
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(1L, null, java.util.List.of()));
+
+        assertThatThrownBy(() -> service.prepareUpload("gros.zip", "application/zip",
+                2L * 1024 * 1024, "Trop gros", null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("trop volumineux");
+
+        verify(mediaRepo, never()).save(any());
+        verify(fichierRepo, never()).save(any());
+        verify(minio, never()).getPresignedObjectUrl(any());
+        SecurityContextHolder.clearContext();
     }
 
     private MediaFichier original(MediaFichierRepository repo) {

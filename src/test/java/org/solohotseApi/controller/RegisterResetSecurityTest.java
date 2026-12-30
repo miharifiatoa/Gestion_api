@@ -132,5 +132,87 @@ class RegisterResetSecurityTest extends BaseWebSecurityTest {
         PasswordResetToken saved = captor.getValue();
         org.assertj.core.api.Assertions.assertThat(saved.getToken()).isNotBlank();
         org.assertj.core.api.Assertions.assertThat(saved.getUsed()).isFalse();
+
+        // Les anciens liens de cet acteur sont invalidés avant la création du nouveau.
+        verify(tokenRepository).invaliderTousNonUtilises(5L);
+    }
+
+    @Test
+    void forgotPasswordInvalideLesAnciensJetonsAvantDeCreerLeNouveau() throws Exception {
+        Acteur a = new Acteur();
+        a.setIdActeur(5L);
+        a.setActif(true);
+        when(acteurRepository.findByPersonneEmail(anyString())).thenReturn(Optional.of(a));
+        when(tokenRepository.countByActeur_IdActeurAndUsedFalseAndExpiryDateAfter(any(), any()))
+                .thenReturn(1L);
+        when(tokenRepository.save(any(PasswordResetToken.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        mockMvc.perform(MockMvcRequestBuilders.post("/api/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"email\":\"a@b.c\"}"))
+                .andExpect(status().isOk());
+
+        // Ordre : invalider les anciens PUIS créer le nouveau
+        org.mockito.InOrder inOrder = org.mockito.Mockito.inOrder(tokenRepository);
+        inOrder.verify(tokenRepository).invaliderTousNonUtilises(5L);
+        inOrder.verify(tokenRepository).save(any(PasswordResetToken.class));
+    }
+
+    @Test
+    void resetPasswordInvalideTousLesAutresJetonsDeLActeur() throws Exception {
+        Acteur a = new Acteur();
+        a.setIdActeur(5L);
+        a.setActif(true);
+        a.setMotDePasse("ancien-hash");
+
+        PasswordResetToken reset = PasswordResetToken.builder()
+                .token(sha256Hex("lien-valable"))
+                .acteur(a)
+                .expiryDate(LocalDateTime.now().plusHours(1))
+                .used(false)
+                .build();
+        when(tokenRepository.findByToken(sha256Hex("lien-valable"))).thenReturn(Optional.of(reset));
+        when(passwordEncoder.encode(anyString())).thenReturn("nouveau-hash");
+        when(acteurRepository.save(any(Acteur.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        String body = "{\"token\":\"lien-valable\",\"nouveauMotDePasse\":\"motdepasse-solide-8\"}";
+        mockMvc.perform(MockMvcRequestBuilders.post("/api/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").value("Mot de passe réinitialisé"));
+
+        verify(acteurRepository).save(org.mockito.ArgumentMatchers.argThat(act ->
+                "nouveau-hash".equals(act.getMotDePasse())));
+        // Le token utilisé ET tout autre lien encore valable de cet acteur meurent
+        verify(tokenRepository).invaliderTousNonUtilises(5L);
+    }
+
+    @Test
+    void resetPassword_rejeteUnTokenDejaUtilise() throws Exception {
+        PasswordResetToken reset = PasswordResetToken.builder()
+                .token(sha256Hex("deja-utilise"))
+                .acteur(new Acteur())
+                .expiryDate(LocalDateTime.now().plusHours(1))
+                .used(true)
+                .build();
+        when(tokenRepository.findByToken(sha256Hex("deja-utilise"))).thenReturn(Optional.of(reset));
+
+        String body = "{\"token\":\"deja-utilise\",\"nouveauMotDePasse\":\"motdepasse-solide-8\"}";
+        mockMvc.perform(MockMvcRequestBuilders.post("/api/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest());
+
+        verify(acteurRepository, never()).save(any(Acteur.class));
+        verify(tokenRepository, never()).invaliderTousNonUtilises(any());
+    }
+
+    /** Même implémentation que AuthController.sha256 (hex SHA-256 minuscule). */
+    private static String sha256Hex(String input) {
+        try {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] hash = md.digest(input.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return java.util.HexFormat.of().formatHex(hash);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
     }
 }

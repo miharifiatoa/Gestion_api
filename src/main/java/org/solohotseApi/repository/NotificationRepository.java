@@ -24,23 +24,28 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     /** Compte simple par destinataire. */
     long countByIdDestinataireAndLueFalse(Long idDestinataire);
 
+    /**
+     * Boîte de réception : destinataire direct, audience TOUS, et audience ADMIN
+     * uniquement si {@code voirAdmin} (staff). Un client ne doit JAMAIS voir
+     * les notifications d'audience ADMIN.
+     */
     @Query("""
         SELECT n FROM Notification n
         WHERE (n.idDestinataire = :idActeur
                OR n.audience = org.solohotseApi.entity.Notification.Audience.TOUS
-               OR n.audience = org.solohotseApi.entity.Notification.Audience.ADMIN)
+               OR (:voirAdmin = true AND n.audience = org.solohotseApi.entity.Notification.Audience.ADMIN))
         ORDER BY n.priorite DESC, n.creeLe DESC
     """)
-    Page<Notification> inbox(@Param("idActeur") Long idActeur, Pageable pageable);
+    Page<Notification> inbox(@Param("idActeur") Long idActeur, @Param("voirAdmin") boolean voirAdmin, Pageable pageable);
 
     @Query("""
         SELECT COUNT(n) FROM Notification n
         WHERE (n.idDestinataire = :idActeur
                OR n.audience = org.solohotseApi.entity.Notification.Audience.TOUS
-               OR n.audience = org.solohotseApi.entity.Notification.Audience.ADMIN)
+               OR (:voirAdmin = true AND n.audience = org.solohotseApi.entity.Notification.Audience.ADMIN))
           AND n.lue = false
     """)
-    long countNonLues(@Param("idActeur") Long idActeur);
+    long countNonLues(@Param("idActeur") Long idActeur, @Param("voirAdmin") boolean voirAdmin);
 
     @Query("""
         SELECT COUNT(n) FROM Notification n

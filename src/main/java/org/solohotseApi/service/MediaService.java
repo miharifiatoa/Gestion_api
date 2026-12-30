@@ -32,6 +32,8 @@
         private final MinioClient minioClient;
         private final String bucketName;
         private final int signedUrlMinutes;
+        /** Plafond de taille d'upload en octets (app.upload.max-size-mb). */
+        private final long maxSizeOctets;
         private final Tika tika = new Tika();
     
         private final MediaRepository mediaRepo;
@@ -45,6 +47,7 @@
                 MinioClient minioClient,
                 @Value("${minio.bucket}") String bucketName,
                 @Value("${minio.signed-url-expiry-minutes:15}") int signedUrlMinutes,
+                @Value("${app.upload.max-size-mb:50}") int maxSizeMb,
                 MediaRepository mediaRepo,
                 MediaFichierRepository fichierRepo,
                 MediaLienRepository lienRepo,
@@ -55,6 +58,7 @@
             this.minioClient = minioClient;
             this.bucketName = bucketName;
             this.signedUrlMinutes = signedUrlMinutes;
+            this.maxSizeOctets = maxSizeMb * 1024L * 1024L;
             this.mediaRepo = mediaRepo;
             this.fichierRepo = fichierRepo;
             this.lienRepo = lienRepo;
@@ -69,6 +73,12 @@
         @Transactional
         public PresignedUpload prepareUpload(String originalFilename, String mimeDeclared, Long tailleOctets,
                                              String titre, String description) throws Exception {
+            // Plafond serveur : l'upload part en PUT présigné direct vers MinIO,
+            // la limite multipart du servlet ne s'applique jamais ici.
+            if (tailleOctets != null && tailleOctets > maxSizeOctets) {
+                throw new IllegalArgumentException(
+                        "Fichier trop volumineux : la limite est de " + (maxSizeOctets / (1024 * 1024)) + " Mo");
+            }
             String extension = getExtension(originalFilename);
             String objectKey = "media/" + UUID.randomUUID() + (extension.isEmpty() ? "" : "." + extension);
     
@@ -117,6 +127,20 @@
                     StatObjectArgs.builder().bucket(bucketName).object(original.getCleObjet()).build()
             );
             original.setTailleOctets(stat.size());
+
+            // Plafond vérifié sur la taille RÉELLE (la taille déclarée peut mentir)
+            if (stat.size() > maxSizeOctets) {
+                minioClient.removeObject(
+                        RemoveObjectArgs.builder().bucket(bucketName).object(original.getCleObjet()).build()
+                );
+                media.setStatut(Media.MediaStatut.REJETE);
+                media.setModifieLe(LocalDateTime.now());
+                mediaRepo.save(media);
+                notificationService.mediaRejete(media, null,
+                        "Fichier trop volumineux : la limite est de " + (maxSizeOctets / (1024 * 1024)) + " Mo");
+                throw new SecurityException(
+                        "Fichier trop volumineux : la limite est de " + (maxSizeOctets / (1024 * 1024)) + " Mo");
+            }
     
             // 2) Validation du vrai type via Tika
             String detected;
