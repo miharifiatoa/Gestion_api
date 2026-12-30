@@ -162,7 +162,7 @@ class PaiementServicePspSimuleTest {
         });
         when(paiements.findById(501L)).thenAnswer(inv -> Optional.of(initie));
         when(pripeo.creerPaypal(eq(2500L), eq("EUR"), eq("SOLO-000010"), any(), any(), any(), any(), any()))
-                .thenReturn(new PripeoClient.PaypalRes("order_1", "https://approve", "tx_9", 2500L, 100L));
+                .thenReturn(new PripeoClient.PaypalRes("order_1", "https://approve", 9L, 2500L, 100L));
 
         Paiement p = service.initier(10L, Paiement.Fournisseur.PAYPAL, "key-1", 2L);
 

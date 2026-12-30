@@ -191,7 +191,9 @@ public class PaiementService {
         var x = pripeo.creerPaypal(cts, p.getDevise(), c.getReference(), desc, nom, email,
                 retour + "&pp=ok", retour + "&pp=annule");
         if (x.orderId() == null || x.lienApprobation() == null) throw new PripeoException("Reponse PayPal incomplete", null);
-        return new Init(x.orderId(), null, x.lienApprobation(), x.transactionId());
+        // transactionId (Long chez PRIPEO) : stocké en String pour le rapprochement serveur
+        return new Init(x.orderId(), null, x.lienApprobation(),
+                x.transactionId() == null ? null : String.valueOf(x.transactionId()));
     }
 
     // ======================================================================
