@@ -15,6 +15,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 import java.util.Map;
@@ -32,6 +33,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @WebMvcTest(controllers = AuthController.class)
 @Import(LoginAttemptService.class)
+@TestPropertySource(properties = "app.login.max-attempts=3")
 class LoginAttemptSecurityTest extends BaseWebSecurityTest {
 
     @MockBean private ActeurAccesRepository acteurAccesRepository;
