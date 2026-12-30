@@ -17,6 +17,7 @@ import org.solohotseApi.repository.RoleActeurRepository;   // ⬅️ NOUVEAU
 import org.solohotseApi.security.AuthResponseFactory;
 import org.solohotseApi.service.AccesService;
 import org.solohotseApi.service.FirstAdminService;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -24,6 +25,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
+import jakarta.servlet.http.HttpServletRequest;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
@@ -48,6 +50,30 @@ public class AuthController {
     private final ApplicationEventPublisher events;
     private final SecureRandom secureRandom = new SecureRandom();
     private final AccesService accesService;
+
+    /**
+     * Secret d'environnement requis pour initier le premier admin-sys
+     * (POST /api/auth/init) et pour le bootstrap implicite admin/admin lors
+     * du login sur une base vide. Sans lui, le bootstrap est refusé (403).
+     */
+    @Value("${app.bootstrap.secret:}")
+    private String bootstrapSecret;
+
+    /** Vérifie que la requête porte le bon secret de bootstrap. */
+    private boolean secretBootstrapValide(HttpServletRequest req) {
+        if (bootstrapSecret == null || bootstrapSecret.isBlank()) {
+            return false;
+        }
+        String fourni = req.getHeader("X-Bootstrap-Secret");
+        return fourni != null && constantTimeEquals(fourni, bootstrapSecret);
+    }
+
+    private static boolean constantTimeEquals(String a, String b) {
+        if (a == null || b == null) return false;
+        return java.security.MessageDigest.isEqual(
+                a.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                b.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
 
     /* ═══════════ HELPERS ═══════════ */
 
@@ -134,9 +160,13 @@ public class AuthController {
         ));
     }
 
-    @Operation(summary = "Créer le premier admin-sys (si base vide)")
+    @Operation(summary = "Créer le premier admin-sys (si base vide) - nécessite le secret de bootstrap")
     @PostMapping("/init")
-    public ResponseEntity<?> init() {
+    public ResponseEntity<?> init(HttpServletRequest req) {
+        if (!secretBootstrapValide(req)) {
+            return ResponseEntity.status(403)
+                    .body(Map.of("message", "Bootstrap refusé : secret de bootstrap invalide ou absent"));
+        }
         try {
             return ResponseEntity.ok(firstAdminService.initFirstAdmin());
         } catch (RuntimeException e) {
@@ -146,18 +176,23 @@ public class AuthController {
 
     /* ═══════════ LOGIN ═══════════ */
 
-    @Operation(summary = "Connexion - admin/admin crée le système si vide")
+    @Operation(summary = "Connexion - admin/admin crée le système si vide (nécessite le secret de bootstrap)")
     @PostMapping("/login")
     @Transactional(readOnly = true)
-    public ResponseEntity<?> login(@RequestBody LoginRequest req) {
+    public ResponseEntity<?> login(@RequestBody LoginRequest req, HttpServletRequest httpReq) {
         if (req.nomUtilisateur() == null || req.motDePasse() == null) {
             return ResponseEntity.badRequest()
                     .body(Map.of("message", "nomUtilisateur et motDePasse requis"));
         }
 
+        // Bootstrap implicite sur base vide : protégé par le secret d'environnement.
         if (!firstAdminService.isInitialized()
                 && "admin".equals(req.nomUtilisateur())
                 && "admin".equals(req.motDePasse())) {
+            if (!secretBootstrapValide(httpReq)) {
+                return ResponseEntity.status(403)
+                        .body(Map.of("message", "Bootstrap refusé : secret de bootstrap invalide ou absent"));
+            }
             return ResponseEntity.ok(firstAdminService.initFirstAdmin());
         }
 
