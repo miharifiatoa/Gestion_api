@@ -86,10 +86,9 @@ public class SecurityConfig {
                             "/api/licences/*"
                     ).permitAll();
 
-                    // URLs signées MinIO (GET seulement)
+                    // URLs signées MinIO (GET seulement) — /liens requiert désormais une authentification
                     auth.requestMatchers(HttpMethod.GET,
-                            "/api/media/*/url",
-                            "/api/media/*/liens"
+                            "/api/media/*/url"
                     ).permitAll();
 
                     // Swagger conditionnel

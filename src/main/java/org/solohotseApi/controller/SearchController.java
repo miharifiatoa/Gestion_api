@@ -3,12 +3,14 @@ package org.solohotseApi.controller;
 import lombok.RequiredArgsConstructor;
 import org.solohotseApi.dto.media.MediaDto;
 import org.solohotseApi.repository.*;
+import org.solohotseApi.security.Roles;
 import org.solohotseApi.security.Scope;
 import org.solohotseApi.security.ScopeService;
 import org.solohotseApi.service.MediaSearchService;
 import org.solohotseApi.specification.SearchSpecs;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -99,8 +101,15 @@ public class SearchController {
             @RequestParam(required = false) String typeEntite,
             Pageable pageable
     ) {
-        return mediaSearchService.search(
-                SearchSpecs.media(q, titre, auteur, typeMedia, statut, idEntite, typeEntite),
-                pageable);
+        // Contrainte de sécurité : pour les non-staff (anonyme / client), on force
+        // statut = PRET et on ignore le filtre statut fourni. Le mapper stripe
+        // ensuite GPS / OCR / clés de stockage / indicateurs mineur & consentement.
+        boolean staff = Roles.isStaff();
+        Specification<org.solohotseApi.entity.Media> spec = SearchSpecs.media(
+                q, titre, auteur, typeMedia, staff ? statut : null, idEntite, typeEntite);
+        if (!staff) {
+            spec = spec.and(SearchSpecs.pretOnly());
+        }
+        return mediaSearchService.search(spec, pageable, !staff);
     }
 }

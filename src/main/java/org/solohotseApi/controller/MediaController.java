@@ -207,13 +207,35 @@ public class MediaController {
     // ── 7. Liens (many-to-many) ─────────────────────────────────────────
 
     @PostMapping("/{id}/liens")
+    @PreAuthorize("hasAnyAuthority('MEDIA_DEPOSER','MEDIA_WRITE','ALL')")
     public MediaLien lier(@PathVariable Long id, @RequestBody MediaLien lien) {
         return mediaService.createLien(id, lien);
     }
 
+    /**
+     * Liens d'un média. Requiert une authentification (client ou staff) :
+     * la route n'est plus publique. Lecture via DTO pour ne pas exposer
+     * l'entité (et sa relation média) hors transaction.
+     */
     @GetMapping("/{id}/liens")
-    public List<MediaLien> liens(@PathVariable Long id) {
-        return mediaService.getLiens(id);
+    @PreAuthorize("isAuthenticated()")
+    @Transactional(readOnly = true)
+    public List<MediaDto.LienDto> liens(@PathVariable Long id) {
+        return mediaService.getLiens(id).stream()
+                .map(l -> MediaDto.LienDto.builder()
+                        .idLien(l.getIdLien())
+                        .idProgramme(l.getIdProgramme())
+                        .idActivite(l.getIdActivite())
+                        .idGroupement(l.getIdGroupement())
+                        .idLocalisation(l.getIdLocalisation())
+                        .idBeneficiaire(l.getIdBeneficiaire())
+                        .idValeur(l.getIdValeur())
+                        .idAttribut(l.getIdAttribut())
+                        .role(l.getRole())
+                        .legende(l.getLegende())
+                        .ordre(l.getOrdre())
+                        .build())
+                .toList();
     }
 
     // ── 8. Suppression logique ──────────────────────────────────────────

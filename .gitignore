@@ -35,4 +35,10 @@ build/
 .vscode/
 
 ### Mac OS ###
-.DS_Storesrc/main/resources/application-local.properties
+.DS_Store
+
+### Secrets — à ne JAMAIS versionner ###
+src/main/resources/application-local.properties
+src/main/resources/application-*-local.properties
+*.local.properties
+.env
