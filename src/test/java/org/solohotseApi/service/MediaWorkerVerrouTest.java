@@ -23,6 +23,7 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -94,7 +95,7 @@ class MediaWorkerVerrouTest {
         ByteArrayInputStream in = new ByteArrayInputStream(donnees);
         when(resp.read()).thenAnswer(inv -> in.read());
         when(resp.read(any(byte[].class))).thenAnswer(inv -> in.read((byte[]) inv.getArgument(0)));
-        when(resp.read(any(byte[].class), any(), any())).thenAnswer(
+        when(resp.read(any(byte[].class), anyInt(), anyInt())).thenAnswer(
                 inv -> in.read((byte[]) inv.getArgument(0),
                         (int) inv.getArgument(1), (int) inv.getArgument(2)));
         when(resp.available()).thenReturn(in.available());

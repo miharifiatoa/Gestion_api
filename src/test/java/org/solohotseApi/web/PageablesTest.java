@@ -33,14 +33,26 @@ class PageablesTest {
 
     @Test
     void pageNegative_estRameneeAZero() {
-        Pageable b = Pageables.borne(PageRequest.of(-2, 20), 50);
+        // Spring MVC refuse déjà les params négatifs avant le contrôleur ;
+        // Pageables reste défensif (Pageable mocké : PageRequest.of validerait).
+        Pageable p = org.mockito.Mockito.mock(Pageable.class);
+        org.mockito.Mockito.when(p.getPageNumber()).thenReturn(-2);
+        org.mockito.Mockito.when(p.getPageSize()).thenReturn(20);
+        org.mockito.Mockito.when(p.getSort()).thenReturn(Sort.unsorted());
+
+        Pageable b = Pageables.borne(p, 50);
         assertThat(b.getPageNumber()).isZero();
+        assertThat(b.getPageSize()).isEqualTo(20);
     }
 
     @Test
     void tailleNulleOuNegative_estRameneeAUn() {
-        assertThat(Pageables.borne(PageRequest.of(0, 0), 50).getPageSize()).isEqualTo(1);
-        assertThat(Pageables.borne(PageRequest.of(0, -10), 50).getPageSize()).isEqualTo(1);
+        Pageable p = org.mockito.Mockito.mock(Pageable.class);
+        org.mockito.Mockito.when(p.getPageNumber()).thenReturn(0);
+        org.mockito.Mockito.when(p.getPageSize()).thenReturn(0);
+        org.mockito.Mockito.when(p.getSort()).thenReturn(Sort.unsorted());
+
+        assertThat(Pageables.borne(p, 50).getPageSize()).isEqualTo(1);
     }
 
     @Test

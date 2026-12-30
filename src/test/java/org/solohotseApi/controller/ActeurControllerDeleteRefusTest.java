@@ -44,6 +44,16 @@ class ActeurControllerDeleteRefusTest extends BaseWebSecurityTest {
         staff.setActif(true);
         staff.setRole(role);
         when(acteurRepository.findByIdWithRoleAndPersonne(1L)).thenReturn(Optional.of(staff));
+
+        RoleActeur roleClient = new RoleActeur();
+        roleClient.setCode("CLIENT");
+        roleClient.setDesignationRole("Client");
+        roleClient.setPermissions(Set.of(RoleActeur.Permission.MEDIA_READ));
+        org.solohotseApi.entity.Acteur client = new org.solohotseApi.entity.Acteur();
+        client.setIdActeur(2L);
+        client.setActif(true);
+        client.setRole(roleClient);
+        when(acteurRepository.findByIdWithRoleAndPersonne(2L)).thenReturn(Optional.of(client));
     }
 
     @Test
