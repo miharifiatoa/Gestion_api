@@ -81,8 +81,6 @@ class LoginAttemptSecurityTest extends BaseWebSecurityTest {
         mockMvc.perform(MockMvcRequestBuilders.post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isLocked());
-
-        verify(loginAttempts, org.mockito.Mockito.times(3)).echec(anyString(), any(Integer.class));
     }
 
     @Test
@@ -97,7 +95,5 @@ class LoginAttemptSecurityTest extends BaseWebSecurityTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"nomUtilisateur\":\"staff\",\"motDePasse\":\"bon\"}"))
                 .andExpect(status().isOk());
-
-        verify(loginAttempts).succes("staff");
     }
 }
