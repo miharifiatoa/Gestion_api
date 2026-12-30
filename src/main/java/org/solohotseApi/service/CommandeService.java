@@ -3,13 +3,11 @@ package org.solohotseApi.service;
 import lombok.RequiredArgsConstructor;
 import org.solohotseApi.entity.Commande;
 import org.solohotseApi.entity.CommandeLigne;
-import org.solohotseApi.entity.Media;
 import org.solohotseApi.entity.Panier;
 import org.solohotseApi.entity.PanierLigne;
 import org.solohotseApi.event.PaiementEvents;
 import org.solohotseApi.repository.CommandeLigneRepository;
 import org.solohotseApi.repository.CommandeRepository;
-import org.solohotseApi.repository.MediaRepository;
 import org.solohotseApi.repository.PanierRepository;
 import org.solohotseApi.security.SecurityUtils;
 import org.springframework.context.ApplicationEventPublisher;
@@ -18,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 @Service
@@ -27,7 +26,7 @@ public class CommandeService {
     private final PanierRepository panierRepo;
     private final CommandeRepository commandeRepo;
     private final CommandeLigneRepository ligneRepo;
-    private final MediaRepository mediaRepo;
+    private final TarifService tarifService;
     private final AuditService audit;
     private final ApplicationEventPublisher events;
 
@@ -44,19 +43,22 @@ public class CommandeService {
         BigDecimal total = BigDecimal.ZERO;
         String devise = "EUR";
 
-        // Vérifier la disponibilité de chaque média
+        // Revalidation tarifaire à la commande : le prix figé à l'ajout n'est PAS
+        // une source de vérité. TarifService.calculer contrôle à nouveau :
+        //   - la vendabilité du média (PRET, non supprimé, en vente)          [vente]
+        //   - la licence (connue, active, coefficient valide)                 [licence]
+        //   - le consentement (personne/mineur identifié => consentement ok)  [consentement]
+        // et recalcule base × coefficient. Toute ligne non vendable échoue la commande.
+        List<TarifService.Prix> prixRevalides = new ArrayList<>(p.getLignes().size());
         for (PanierLigne l : p.getLignes()) {
-            Media m = mediaRepo.findById(l.getIdMedia())
-                    .orElseThrow(() -> new IllegalStateException(
-                            "Média supprimé : " + l.getIdMedia()));
-            if (m.getStatut() != Media.MediaStatut.PRET) {
-                throw new IllegalStateException(
-                        "Média non disponible : " + l.getIdMedia());
-            }
-            total = total.add(
-                    l.getPrixUnitaire().multiply(BigDecimal.valueOf(l.getQuantite())));
-            if (l.getDevise() != null) devise = l.getDevise();
+            String codeLicence = l.getLicence() != null && l.getLicence().getCode() != null
+                    ? l.getLicence().getCode()
+                    : "WEB";
+            TarifService.Prix px = tarifService.calculer(l.getIdMedia(), codeLicence);
+            prixRevalides.add(px);
+            total = total.add(px.montant().multiply(BigDecimal.valueOf(l.getQuantite())));
         }
+        if (!prixRevalides.isEmpty()) devise = prixRevalides.get(0).devise();
 
         Commande c = Commande.builder()
                 .acteur(acteur)
@@ -66,8 +68,9 @@ public class CommandeService {
                 .devise(devise)
                 .build();
 
-        // Créer les lignes
-        for (PanierLigne l : p.getLignes()) {
+        // Créer les lignes avec le prix revalidé
+        for (int i = 0; i < p.getLignes().size(); i++) {
+            PanierLigne l = p.getLignes().get(i);
             String codeLicence = l.getLicence() != null && l.getLicence().getCode() != null
                     ? l.getLicence().getCode()
                     : "WEB";
@@ -75,8 +78,8 @@ public class CommandeService {
             c.getLignes().add(CommandeLigne.builder()
                     .commande(c)
                     .idMedia(l.getIdMedia())
-                    .prixApplique(l.getPrixUnitaire())
-                    .devise(l.getDevise() != null ? l.getDevise() : devise)
+                    .prixApplique(prixRevalides.get(i).montant())
+                    .devise(prixRevalides.get(i).devise())
                     .licence(codeLicence)
                     .build());
         }

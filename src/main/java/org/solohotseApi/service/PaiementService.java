@@ -71,7 +71,7 @@ public class PaiementService {
     }
 
     private record Prep(Paiement paiement, boolean pret) {}
-    private record Init(String ref, String secret, String url) {}
+    private record Init(String ref, String secret, String url, String refTransaction) {}
 
     private static long centimes(BigDecimal v) {
         return v.setScale(2, RoundingMode.HALF_UP).movePointRight(2).longValueExact();
@@ -120,6 +120,7 @@ public class PaiementService {
         return tx.execute(s -> {
             Paiement x = paiements.findById(idP).orElseThrow();
             x.setRefExterne(r.ref());
+            x.setRefTransaction(r.refTransaction());
             x.setSecretClient(r.secret());
             x.setUrlApprobation(r.url());
             x.setStatut(Paiement.Statut.EN_ATTENTE);
@@ -130,7 +131,10 @@ public class PaiementService {
     }
 
     private Prep preparer(Long idCommande, Paiement.Fournisseur f, String key, Long idActeur) {
-        Commande c = commandes.findById(idCommande)
+        // Verrou de ligne sur la commande : serialise les initiations concurrentes
+        // (doublon de reference, deux paiements EN_ATTENTE simultanes) tant que la
+        // transaction de preparation n'est pas terminee.
+        Commande c = commandes.findForUpdate(idCommande)
                 .filter(x -> idActeur.equals(x.getIdActeur()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Commande introuvable"));
 
@@ -181,13 +185,13 @@ public class PaiementService {
         if (p.getFournisseur() == Paiement.Fournisseur.CARTE) {
             var x = pripeo.creerCarte(cts, p.getDevise(), c.getReference(), desc, nom, email);
             if (x.paymentId() == null || x.clientSecret() == null) throw new PripeoException("Reponse carte incomplete", null);
-            return new Init(x.paymentId(), x.clientSecret(), null);
+            return new Init(x.paymentId(), x.clientSecret(), null, null);
         }
         String retour = front + "/?commande=" + c.getIdCommande() + "&paiement=" + p.getIdPaiement();
         var x = pripeo.creerPaypal(cts, p.getDevise(), c.getReference(), desc, nom, email,
                 retour + "&pp=ok", retour + "&pp=annule");
         if (x.orderId() == null || x.lienApprobation() == null) throw new PripeoException("Reponse PayPal incomplete", null);
-        return new Init(x.orderId(), null, x.lienApprobation());
+        return new Init(x.orderId(), null, x.lienApprobation(), x.transactionId());
     }
 
     // ======================================================================
@@ -197,14 +201,30 @@ public class PaiementService {
     @Transactional
     public Paiement verifier(Long idPaiement, Long idActeur, boolean staff) {
         Paiement p = charger(idPaiement, idActeur, staff);
-        if (p.getStatut() == Paiement.Statut.EN_ATTENTE && p.getFournisseur() == Paiement.Fournisseur.CARTE) {
+        if (p.getStatut() == Paiement.Statut.EN_ATTENTE) {
             try {
-                verifierCarte(p);
+                if (p.getFournisseur() == Paiement.Fournisseur.CARTE) {
+                    verifierCarte(p);
+                } else if (p.getFournisseur() == Paiement.Fournisseur.PAYPAL
+                        && p.getRefTransaction() != null) {
+                    // Rapprochement serveur PayPal : la capture peut avoir réussi
+                    // sans que la reponse nous soit parvenue.
+                    verifierPaypal(p);
+                }
             } catch (PripeoException e) {
                 log.warn("Verification paiement #{} impossible : {}", idPaiement, e.getMessage());   // le suivi reessaiera
             }
         }
         return p;
+    }
+
+    /** Rapprochement PayPal : verifie le montant reellement capture chez PRIPEO. */
+    private void verifierPaypal(Paiement p) {
+        var t = pripeo.transaction(p.getRefTransaction());
+        if ("reussi".equalsIgnoreCase(t.statut())) {
+            // montant/devise/reference valides par finaliser (ANOMALIE si ecart)
+            finaliser(p, t.montantTotal(), t.devise(), t.referenceCommande(), t.commissionPripeo());
+        }
     }
 
     private void verifierCarte(Paiement p) {
@@ -226,7 +246,15 @@ public class PaiementService {
         if (p.getFournisseur() == Paiement.Fournisseur.PAYPAL && p.getStatut() == Paiement.Statut.EN_ATTENTE) {
             try {
                 var r = pripeo.capturerPaypal(p.getRefExterne());
-                if ("reussi".equalsIgnoreCase(r.statut())) finaliser(p, null, null, null, null);
+                if ("reussi".equalsIgnoreCase(r.statut())) {
+                    // Rapprochement serveur : le montant capture chez PRIPEO est
+                    // verifie avant de passer la commande a PAYEE (comme la carte).
+                    if (p.getRefTransaction() != null) {
+                        verifierPaypal(p);
+                    } else {
+                        finaliser(p, null, null, null, null);
+                    }
+                }
             } catch (PripeoException e) {
                 log.error("Capture PayPal #{} echouee : {}", idPaiement, e.getMessage());
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Capture impossible, reessayez");
@@ -304,6 +332,12 @@ public class PaiementService {
             for (Paiement p : paiements.lockCartesEnAttente(limite)) {
                 try { verifierCarte(p); }
                 catch (Exception e) { log.warn("Rapprochement #{} : {}", p.getIdPaiement(), e.getMessage()); }
+            }
+            // PayPal : si la capture a abouti chez PRIPEO mais que notre reponse
+            // a ete perdue, le rapprochement serveur finalise la commande.
+            for (Paiement p : paiements.lockPaypalEnAttente(limite)) {
+                try { verifierPaypal(p); }
+                catch (Exception e) { log.warn("Rapprochement PayPal #{} : {}", p.getIdPaiement(), e.getMessage()); }
             }
         }
 

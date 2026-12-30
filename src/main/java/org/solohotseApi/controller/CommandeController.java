@@ -8,6 +8,8 @@ import org.solohotseApi.entity.JournalAudit;
 import org.solohotseApi.repository.JournalAuditRepository;
 import org.solohotseApi.security.Roles;
 import org.solohotseApi.service.CommandeService;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -18,6 +20,7 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequiredArgsConstructor
@@ -39,9 +42,22 @@ public class CommandeController {
                 .anyMatch(s -> s.equals("COMMANDE_READ") || s.equals("ALL"));
     }
 
+    /**
+     * Passage de commande. Les refus métier (panier vide, média non vendable,
+     * consentement manquant, licence inactive…) renvoient un statut 4xx avec
+     * {"message": …} — jamais un 500 générique.
+     */
     @PostMapping("/api/commandes")
-    public Commande passer() {
-        return commandeService.passer();
+    public ResponseEntity<?> passer() {
+        try {
+            return ResponseEntity.ok(commandeService.passer());
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", e.getMessage()));
+        } catch (SecurityException e) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("message", e.getMessage()));
+        }
     }
 
     @GetMapping("/api/commandes")
@@ -51,8 +67,12 @@ public class CommandeController {
 
     @PostMapping("/api/commandes/{id}/paiement")
     @PreAuthorize("hasAnyAuthority('PAIEMENT_WRITE','ALL')")
-    public Commande confirmer(@PathVariable Long id, @RequestBody @Valid PaiementReq r) {
-        return commandeService.confirmerPaiement(id, r.reference());
+    public ResponseEntity<?> confirmer(@PathVariable Long id, @RequestBody @Valid PaiementReq r) {
+        try {
+            return ResponseEntity.ok(commandeService.confirmerPaiement(id, r.reference()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", e.getMessage()));
+        }
     }
 
     @GetMapping("/api/audit")

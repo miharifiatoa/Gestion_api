@@ -41,4 +41,15 @@ public interface PaiementRepository extends JpaRepository<Paiement, Long> {
         FOR UPDATE SKIP LOCKED
         """, nativeQuery = true)
     List<Paiement> lockCartesEnAttente(@Param("depuis") LocalDateTime depuis);
+
+    /** Rapprochement PayPal : paiements en attente dont la capture a pu aboutir chez PRIPEO */
+    @Query(value = """
+        SELECT * FROM paiement
+        WHERE statut = 'EN_ATTENTE' AND fournisseur = 'PAYPAL' AND ref_transaction IS NOT NULL
+          AND cree_le > :depuis
+        ORDER BY cree_le
+        LIMIT 10
+        FOR UPDATE SKIP LOCKED
+        """, nativeQuery = true)
+    List<Paiement> lockPaypalEnAttente(@Param("depuis") LocalDateTime depuis);
 }
