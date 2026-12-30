@@ -1,0 +1,51 @@
+package org.solohotseApi.exception;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Les erreurs 500 ne doivent pas exposer le message technique (detail) au
+ * client ; il reste logué côté serveur. Le format de contrat {message} est
+ * conservé.
+ */
+class GlobalExceptionHandlerTest {
+
+    private final GlobalExceptionHandler handler = new GlobalExceptionHandler();
+
+    @Test
+    void erreur500_neRevelePasLeMessageTechnique() {
+        Exception ex = new RuntimeException("connexion base de données refusée: jdbc:postgresql://10.0.0.5/admin");
+        ResponseEntity<?> resp = handler.handleGlobal(ex);
+
+        assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> body = (Map<String, Object>) resp.getBody();
+        assertThat(body.get("message")).isEqualTo("Erreur interne du serveur");
+        assertThat(String.valueOf(body.get("message"))).doesNotContain("10.0.0.5").doesNotContain("jdbc");
+    }
+
+    @Test
+    void erreur404Metier_messageStable() {
+        ResponseEntity<?> resp = handler.handleNotFound(new jakarta.persistence.EntityNotFoundException("Media #42 missing"));
+        assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> body = (Map<String, Object>) resp.getBody();
+        assertThat(body.get("message")).isEqualTo("Ressource introuvable");
+    }
+
+    @Test
+    void debugAdvice_neRevelePasLaCauseJackson() {
+        DebugAdvice advice = new DebugAdvice();
+        // Constructore simple : message + request
+        org.springframework.http.converter.HttpMessageNotReadableException ex =
+                new org.springframework.http.converter.HttpMessageNotReadableException("bad json");
+        ResponseEntity<String> resp = advice.handle(ex);
+        assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(resp.getBody()).isEqualTo("Corps de requête invalide");
+    }
+}
