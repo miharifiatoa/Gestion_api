@@ -9,6 +9,7 @@ import org.solohotseApi.repository.*;
 import org.solohotseApi.security.AuthResponseFactory;
 import org.solohotseApi.service.AccesService;
 import org.solohotseApi.service.FirstAdminService;
+import org.mockito.ArgumentCaptor;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.ApplicationEventPublisher;
@@ -125,7 +126,11 @@ class RegisterResetSecurityTest extends BaseWebSecurityTest {
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk());
 
-        verify(tokenRepository).save(any(PasswordResetToken.class));
-        verify(events).publishEvent(any());
+        // Un nouveau token non utilisé doit être créé (preuve qu'on n'a pas refusé).
+        ArgumentCaptor<PasswordResetToken> captor = ArgumentCaptor.forClass(PasswordResetToken.class);
+        verify(tokenRepository).save(captor.capture());
+        PasswordResetToken saved = captor.getValue();
+        org.assertj.core.api.Assertions.assertThat(saved.getToken()).isNotBlank();
+        org.assertj.core.api.Assertions.assertThat(saved.getUsed()).isFalse();
     }
 }

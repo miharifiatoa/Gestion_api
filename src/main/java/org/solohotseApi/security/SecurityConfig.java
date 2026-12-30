@@ -77,6 +77,7 @@ public class SecurityConfig {
                             "/api/auth/status",
                             "/api/auth/init",
                             "/api/auth/login",
+                            "/api/auth/register",
                             "/api/auth/forgot-password",
                             "/api/auth/reset-password",
                             "/api/auth/otp/demande",
