@@ -5,11 +5,16 @@ import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.stereotype.Component;
 
+import java.util.Locale;
+
 /**
- * Point d'accès unique aux messages d'erreur localisés.
+ * Point d'accès unique aux messages d'erreur. Le CONTRAT est le français :
  * <ul>
- *   <li>contrat : français par défaut (fallback {@code messages.properties}) ;</li>
- *   <li>{@code Accept-Language: en} → variante anglaise si traduite ;</li>
+ *   <li>toute locale non explicitement anglaise (défaut JVM, malgache, …) →
+ *       français ({@code messages.properties}) — indépendant de la locale de la
+ *       machine qui exécute le serveur ;</li>
+ *   <li>seul l'anglais explicite ({@code Accept-Language: en}) reçoit la
+ *       variante anglaise {@code messages_en.properties} ;</li>
  *   <li>clé inconnue → la clé elle-même (jamais d'exception au client).</li>
  * </ul>
  */
@@ -20,6 +25,10 @@ public class Messages {
     private final MessageSource source;
 
     public String t(String cle, Object... args) {
-        return source.getMessage(cle, args, cle, LocaleContextHolder.getLocale());
+        Locale demandee = LocaleContextHolder.getLocale();
+        Locale locale = "en".equalsIgnoreCase(demandee.getLanguage()) ? demandee : Locale.FRENCH;
+        // Sans arguments : pas de MessageFormat (les apostrophes restent littérales).
+        Object[] params = (args == null || args.length == 0) ? null : args;
+        return source.getMessage(cle, params, cle, locale);
     }
 }
