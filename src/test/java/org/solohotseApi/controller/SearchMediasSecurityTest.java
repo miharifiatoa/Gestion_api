@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
@@ -64,6 +65,19 @@ class SearchMediasSecurityTest extends BaseWebSecurityTest {
 
     private Page<MediaDto> pageVide() {
         return new PageImpl<>(List.of());
+    }
+
+    @Test
+    void tailleDePageExcessive_estPlafonnee() throws Exception {
+        when(mediaSearchService.search(any(), any(), eq(true))).thenReturn(pageVide());
+
+        mockMvc.perform(MockMvcRequestBuilders.get("/api/search/medias")
+                        .param("size", "100000"))
+                .andExpect(status().isOk());
+
+        org.mockito.ArgumentCaptor<PageRequest> cap = org.mockito.ArgumentCaptor.forClass(PageRequest.class);
+        verify(mediaSearchService).search(any(Specification.class), cap.capture(), eq(true));
+        assertThat(cap.getValue().getPageSize()).isLessThanOrEqualTo(50);
     }
 
     @Test

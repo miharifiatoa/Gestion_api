@@ -176,6 +176,22 @@ class CommandeServicePassageTest {
     }
 
     @Test
+    void mesCommandes_chargeLesLignesEnUneSeuleRequete() {
+        Commande c = Commande.builder()
+                .idCommande(100L).acteur("1").statut("EN_ATTENTE_PAIEMENT")
+                .total(new BigDecimal("18.00")).devise("EUR")
+                .build();
+        when(commandeRepo.findByActeurAvecLignes("1")).thenReturn(List.of(c));
+
+        List<Commande> r = service.mesCommandes();
+
+        assertThat(r).hasSize(1);
+        // Join fetch : plus de N+1 (l'ancien code réinitialisait chaque liste paresseuse)
+        verify(commandeRepo).findByActeurAvecLignes("1");
+        verify(commandeRepo, never()).findByActeurOrderByCreeLeDesc(org.mockito.ArgumentMatchers.anyString());
+    }
+
+    @Test
     void confirmerPaiement_passeLaCommandeEnPayeeEtPublieLEvenement() {
         Commande c = Commande.builder()
                 .idCommande(100L).acteur("1").statut("EN_ATTENTE_PAIEMENT")

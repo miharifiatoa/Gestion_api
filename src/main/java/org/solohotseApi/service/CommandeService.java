@@ -117,9 +117,9 @@ public class CommandeService {
     @Transactional(readOnly = true)
     public List<Commande> mesCommandes() {
         String acteur = SecurityUtils.requireUsername();
-        List<Commande> l = commandeRepo.findByActeurOrderByCreeLeDesc(acteur);
-        l.forEach(c -> c.getLignes().size());
-        return l;
+        // Join fetch des lignes : 1 requête (le forEach d'initialisation paresseuse
+        // générait 1 requête par commande — N+1).
+        return commandeRepo.findByActeurAvecLignes(acteur);
     }
 
     @Transactional(readOnly = true)

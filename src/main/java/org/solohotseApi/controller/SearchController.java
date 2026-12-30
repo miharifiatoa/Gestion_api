@@ -8,6 +8,7 @@ import org.solohotseApi.security.Scope;
 import org.solohotseApi.security.ScopeService;
 import org.solohotseApi.service.MediaSearchService;
 import org.solohotseApi.specification.SearchSpecs;
+import org.solohotseApi.web.Pageables;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -31,6 +32,7 @@ public class SearchController {
 
     @GetMapping("/programmes")
     public Page<?> searchProg(@RequestParam(required=false) String nom, @RequestParam(required=false) String collaborateur, @RequestParam(required=false) String description, Pageable pageable) {
+        pageable = Pageables.borne(pageable, 50);
         Scope s = scope.get();
         return programmeRepo.findAll(
                 SearchSpecs.programme(nom, collaborateur, description)
@@ -39,6 +41,7 @@ public class SearchController {
 
     @GetMapping("/activites")
     public Page<?> searchAct(@RequestParam(required=false) String nom, @RequestParam(required=false) String type, @RequestParam(required=false) String programme, Pageable pageable) {
+        pageable = Pageables.borne(pageable, 50);
         Scope s = scope.get();
         return activiteRepo.findAll(
                 SearchSpecs.activite(nom, type, programme)
@@ -47,6 +50,7 @@ public class SearchController {
 
     @GetMapping("/attributs")
     public Page<?> searchAttr(@RequestParam(required=false) String nom, @RequestParam(required=false) String type, @RequestParam(required=false) String activite, Pageable pageable) {
+        pageable = Pageables.borne(pageable, 50);
         Scope s = scope.get();
         return attributRepo.findAll(
                 SearchSpecs.attribut(nom, type, activite)
@@ -55,6 +59,7 @@ public class SearchController {
 
     @GetMapping("/valeurs")
     public Page<?> searchVal(@RequestParam(required=false) String valeur, @RequestParam(required=false) String attribut, Pageable pageable) {
+        pageable = Pageables.borne(pageable, 50);
         Scope s = scope.get();
         return valeurRepo.findAll(
                 SearchSpecs.valeur(valeur, attribut)
@@ -63,11 +68,13 @@ public class SearchController {
 
     @GetMapping("/niveaux")
     public Page<?> searchNiv(@RequestParam(required=false) String nom, Pageable pageable) {
+        pageable = Pageables.borne(pageable, 50);
         return niveauRepo.findAll(SearchSpecs.niveau(nom), pageable);   // nomenclature : non filtrée
     }
 
     @GetMapping("/localisations")
     public Page<?> searchLoc(@RequestParam(required=false) String nom, @RequestParam(required=false) String niveau, Pageable pageable) {
+        pageable = Pageables.borne(pageable, 50);
         Scope s = scope.get();
         return localisationRepo.findAll(
                 SearchSpecs.localisation(nom, niveau)
@@ -76,6 +83,7 @@ public class SearchController {
 
     @GetMapping("/groupements")
     public Page<?> searchGroup(@RequestParam(required=false) String nom, @RequestParam(required=false) String localisation, Pageable pageable) {
+        pageable = Pageables.borne(pageable, 50);
         Scope s = scope.get();
         return groupementRepo.findAll(
                 SearchSpecs.groupement(nom, localisation)
@@ -84,6 +92,7 @@ public class SearchController {
 
     @GetMapping("/beneficiaires")
     public Page<?> searchBen(@RequestParam(required=false) String code, @RequestParam(required=false) String groupement, @RequestParam(required=false) String localisation, Pageable pageable) {
+        pageable = Pageables.borne(pageable, 50);
         Scope s = scope.get();
         return beneficiaireRepo.findAll(
                 SearchSpecs.beneficiaire(code, groupement, localisation)
@@ -101,6 +110,7 @@ public class SearchController {
             @RequestParam(required = false) String typeEntite,
             Pageable pageable
     ) {
+        pageable = Pageables.borne(pageable, 50);
         // Contrainte de sécurité : pour les non-staff (anonyme / client), on force
         // statut = PRET et on ignore le filtre statut fourni. Le mapper stripe
         // ensuite GPS / OCR / clés de stockage / indicateurs mineur & consentement.
