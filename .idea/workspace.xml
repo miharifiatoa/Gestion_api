@@ -1,0 +1,174 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="AutoImportSettings">
+    <option name="autoReloadType" value="SELECTIVE" />
+  </component>
+  <component name="ChangeListManager">
+    <list default="true" id="1bf548b4-1c5c-4005-bbbb-9de8325fc4e9" name="Changes" comment="" />
+    <option name="SHOW_DIALOG" value="false" />
+    <option name="HIGHLIGHT_CONFLICTS" value="true" />
+    <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
+    <option name="LAST_RESOLUTION" value="IGNORE" />
+  </component>
+  <component name="DatabaseLocalColorSettings">
+    <colors>
+      <entry key="3880dbc4-ca56-4d15-b34d-1821881c0a21" value="" />
+    </colors>
+  </component>
+  <component name="FileTemplateManagerImpl">
+    <option name="RECENT_TEMPLATES">
+      <list>
+        <option value="Class" />
+      </list>
+    </option>
+  </component>
+  <component name="NextEditCompletionFeaturesState">
+    <decayedCancelled>
+      <entry key="MS100" value="6.785325793713801E-22" />
+      <entry key="MS500" value="5.8386728399162214E-5" />
+      <entry key="S2" value="0.08741450417945375" />
+      <entry key="S5" value="0.3812313732213382" />
+      <entry key="S10" value="0.6772915520371589" />
+      <entry key="S30" value="1.24816205707048" />
+      <entry key="S60" value="1.5594526414282779" />
+      <entry key="M2" value="1.836948792911238" />
+      <entry key="M5" value="2.417179830972415" />
+      <entry key="M10" value="3.4863504966858656" />
+      <entry key="M15" value="4.613219967298922" />
+      <entry key="M30" value="7.225705445342481" />
+      <entry key="H1" value="9.788365789217568" />
+      <entry key="H2" value="11.62923087482814" />
+      <entry key="H4" value="12.739111838174603" />
+      <entry key="D1" value="13.778469085283554" />
+      <entry key="W1" value="13.968061450126132" />
+    </decayedCancelled>
+    <decayedSelected>
+      <entry key="MS100" value="1.0" />
+      <entry key="MS500" value="1.0000000000000364" />
+      <entry key="S2" value="1.0005047223069086" />
+      <entry key="S5" value="1.0697532740954248" />
+      <entry key="S10" value="1.4176061802984457" />
+      <entry key="S30" value="2.6592380231353303" />
+      <entry key="S60" value="3.50936467585184" />
+      <entry key="M2" value="4.147161408777462" />
+      <entry key="M5" value="4.912916874006358" />
+      <entry key="M10" value="6.20240460145204" />
+      <entry key="M15" value="7.296256408762349" />
+      <entry key="M30" value="9.26092392836684" />
+      <entry key="H1" value="10.819236704033012" />
+      <entry key="H2" value="11.816114503483027" />
+      <entry key="H4" value="12.382330873159136" />
+      <entry key="D1" value="12.89326104731423" />
+      <entry key="W1" value="12.984655621534422" />
+    </decayedSelected>
+    <decayedShown>
+      <entry key="MS100" value="5.1324244095075355E-5" />
+      <entry key="MS500" value="0.13869693432361827" />
+      <entry key="S2" value="0.6398365392564638" />
+      <entry key="S5" value="1.1040437459557981" />
+      <entry key="S10" value="1.747107426036172" />
+      <entry key="S30" value="3.6134261697301713" />
+      <entry key="S60" value="4.864976537247177" />
+      <entry key="M2" value="5.86151994929924" />
+      <entry key="M5" value="7.270876149149797" />
+      <entry key="M10" value="9.64937358336316" />
+      <entry key="M15" value="11.876843075576017" />
+      <entry key="M30" value="16.4637243894585" />
+      <entry key="H1" value="20.593209258702228" />
+      <entry key="H2" value="23.43714397603649" />
+      <entry key="H4" value="25.117046651151032" />
+      <entry key="D1" value="26.670952066268676" />
+      <entry key="W1" value="26.952604746074723" />
+    </decayedShown>
+  </component>
+  <component name="ProjectColorInfo">{
+  &quot;customColor&quot;: &quot;&quot;,
+  &quot;associatedIndex&quot;: 7
+}</component>
+  <component name="ProjectId" id="3M0n20eLrSaY9od9EsEQ2I6HbSf" />
+  <component name="ProjectViewState">
+    <option name="hideEmptyMiddlePackages" value="true" />
+    <option name="showLibraryContents" value="true" />
+  </component>
+  <component name="PropertiesComponent">{
+  &quot;keyToString&quot;: {
+    &quot;ModuleVcsDetector.initialDetectionPerformed&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.ShowReadmeOnStart&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.typescript.service.memoryLimit.init&quot;: &quot;true&quot;,
+    &quot;kotlin-language-version-configured&quot;: &quot;true&quot;,
+    &quot;last_opened_file_path&quot;: &quot;/home/miharifiatoa/IdeaProjects/solohotseApi/src/main/resources&quot;,
+    &quot;node.js.detected.package.eslint&quot;: &quot;true&quot;,
+    &quot;node.js.detected.package.tslint&quot;: &quot;true&quot;,
+    &quot;node.js.selected.package.eslint&quot;: &quot;(autodetect)&quot;,
+    &quot;node.js.selected.package.tslint&quot;: &quot;(autodetect)&quot;,
+    &quot;nodejs_package_manager_path&quot;: &quot;npm&quot;
+  }
+}</component>
+  <component name="RecentsManager">
+    <key name="CopyFile.RECENT_KEYS">
+      <recent name="$PROJECT_DIR$/src/main/resources" />
+    </key>
+  </component>
+  <component name="RunManager">
+    <configuration name="Main" type="SpringBootApplicationConfigurationType" factoryName="Spring Boot" nameIsGenerated="true">
+      <module name="solohotseApi" />
+      <option name="SPRING_BOOT_MAIN_CLASS" value="org.solohotseApi.Main" />
+      <method v="2">
+        <option name="Make" enabled="true" />
+      </method>
+    </configuration>
+  </component>
+  <component name="SharedIndexes">
+    <attachedChunks>
+      <set>
+        <option value="bundled-jdk-30f59d01ecdd-ac68fc9d2b05-intellij.indexing.shared.core-IU-263.7307.353" />
+      </set>
+    </attachedChunks>
+  </component>
+  <component name="TaskManager">
+    <task active="true" id="Default" summary="Default task">
+      <changelist id="1bf548b4-1c5c-4005-bbbb-9de8325fc4e9" name="Changes" comment="" />
+      <created>1794496145440</created>
+      <option name="number" value="Default" />
+      <option name="presentableId" value="Default" />
+      <updated>1794496145440</updated>
+    </task>
+    <servers />
+  </component>
+  <component name="TypeScriptGeneratedFilesManager">
+    <option name="version" value="3" />
+  </component>
+  <component name="XDebuggerManager">
+    <breakpoint-manager>
+      <breakpoints>
+        <line-breakpoint enabled="true" type="java-method">
+          <url>file://$PROJECT_DIR$/src/main/java/org/solohotseApi/service/MediaService.java</url>
+          <line>275</line>
+          <properties class="org.solohotseApi.service.MediaService">
+            <option name="EMULATED" value="true" />
+            <option name="WATCH_EXIT" value="false" />
+          </properties>
+          <option name="timeStamp" value="1" />
+        </line-breakpoint>
+        <line-breakpoint enabled="true" type="java-method">
+          <url>file://$PROJECT_DIR$/src/main/java/org/solohotseApi/security/ScopeService.java</url>
+          <line>33</line>
+          <properties class="org.solohotseApi.security.ScopeService">
+            <option name="EMULATED" value="true" />
+            <option name="WATCH_EXIT" value="false" />
+          </properties>
+          <option name="timeStamp" value="2" />
+        </line-breakpoint>
+        <line-breakpoint enabled="true" type="java-method">
+          <url>file://$PROJECT_DIR$/src/main/java/org/solohotseApi/security/ScopeService.java</url>
+          <line>81</line>
+          <properties class="org.solohotseApi.security.ScopeService">
+            <option name="EMULATED" value="true" />
+            <option name="WATCH_EXIT" value="false" />
+          </properties>
+          <option name="timeStamp" value="3" />
+        </line-breakpoint>
+      </breakpoints>
+    </breakpoint-manager>
+  </component>
+</project>

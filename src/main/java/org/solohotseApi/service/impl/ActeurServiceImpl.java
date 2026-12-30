@@ -1,0 +1,205 @@
+package org.solohotseApi.service.impl;
+
+import lombok.RequiredArgsConstructor;
+import org.solohotseApi.dto.ActeurDto;
+import org.solohotseApi.entity.Acteur;
+import org.solohotseApi.entity.ActeurAcces;
+import org.solohotseApi.entity.RoleActeur;
+import org.solohotseApi.repository.ActeurAccesRepository;
+import org.solohotseApi.repository.ActeurRepository;
+import org.solohotseApi.repository.RoleActeurRepository;
+import org.solohotseApi.service.AccesService;
+import org.solohotseApi.service.ActeurService;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+@Transactional
+public class ActeurServiceImpl implements ActeurService {
+
+    private final ActeurRepository acteurRepository;
+    private final RoleActeurRepository roleActeurRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final AccesService accesService;
+    private final ActeurAccesRepository acteurAccesRepository;
+
+    /* ═══════════ Entités (usage interne) ═══════════ */
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Acteur> getAll() {
+        return acteurRepository.findAll();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Acteur getById(Long id) {
+        return acteurRepository.findByIdWithRoleAndPersonne(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Acteur non trouvé id: " + id));
+    }
+
+    @Override
+    public Acteur create(Acteur entity) {
+        if (acteurRepository.existsByNomUtilisateur(entity.getNomUtilisateur())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Nom d'utilisateur déjà pris");
+        }
+        if (entity.getMotDePasse() == null || entity.getMotDePasse().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mot de passe obligatoire");
+        }
+
+        Long idRole = resolveRoleId(entity);
+        if (idRole == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Le rôle (idRoleActeur) est obligatoire.");
+        }
+        entity.setRole(findRole(idRole));
+        entity.setIdActeur(null);
+        entity.setMotDePasse(passwordEncoder.encode(entity.getMotDePasse()));
+        return acteurRepository.save(entity);
+    }
+
+    @Override
+    public Acteur update(Long id, Acteur entity) {
+        Acteur existing = getById(id);
+
+        if (entity.getNomUtilisateur() != null) existing.setNomUtilisateur(entity.getNomUtilisateur());
+        if (entity.getActif() != null) existing.setActif(entity.getActif());
+
+        Long idRole = resolveRoleId(entity);
+        if (idRole != null) existing.setRole(findRole(idRole));   // sinon : rôle inchangé
+
+        if (entity.getPersonne() != null) {
+            if (existing.getPersonne() == null) {
+                existing.setPersonne(entity.getPersonne());
+            } else {
+                var src = entity.getPersonne();
+                var dst = existing.getPersonne();
+                dst.setNomComplet(src.getNomComplet());
+                dst.setEmail(src.getEmail());
+                dst.setTelephone(src.getTelephone());
+                dst.setCin(src.getCin());
+            }
+        }
+
+        if (entity.getMotDePasse() != null && !entity.getMotDePasse().isBlank()) {
+            existing.setMotDePasse(passwordEncoder.encode(entity.getMotDePasse()));
+        }
+        return acteurRepository.save(existing);
+    }
+
+    @Override
+    public void delete(Long id) {
+        acteurRepository.deleteById(id);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Acteur login(String nomUtilisateur, String motDePasse) {
+        Acteur a = acteurRepository.findByNomUtilisateur(nomUtilisateur)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Identifiants invalides"));
+        if (!Boolean.TRUE.equals(a.getActif())
+                || !passwordEncoder.matches(motDePasse, a.getMotDePasse())) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Identifiants invalides");
+        }
+        return a;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Acteur> listerActeurParSonRole(Long idRole) {
+        return acteurRepository.findByRoleId(idRole);
+    }
+
+    /* ═══════════ DTO (API HTTP) ═══════════ */
+
+    @Override
+    public ActeurDto createDto(Acteur entity) {
+        return ActeurDto.from(create(entity));
+    }
+
+    @Override
+    public ActeurDto updateDto(Long id, Acteur entity) {
+        return ActeurDto.from(update(id, entity));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ActeurDto loginDto(String nomUtilisateur, String motDePasse) {
+        return ActeurDto.from(login(nomUtilisateur, motDePasse));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ActeurDto> listerParRoleDto(Long idRole, Long me) {
+        return acteurRepository.findByRoleId(idRole).stream()
+                .filter(a -> me == null || isGlobal(me)
+                        || a.getIdActeur().equals(me)
+                        || accesService.samePerimetre(me, a.getIdActeur()))
+                .map(ActeurDto::from)
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean isGlobal(Long idActeur) {
+        if (idActeur == null) return false;
+        return acteurRepository.findByIdWithRoleAndPersonne(idActeur)
+                .map(a -> a.getRole() != null && Boolean.TRUE.equals(a.getRole().getAccesGlobal()))
+                .orElse(false);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ActeurDto> getAllWithScopes(Long me) {
+        List<Acteur> all = acteurRepository.findAll();
+        return all.stream()
+                .filter(a -> me == null || isGlobal(me)
+                        || a.getIdActeur().equals(me)
+                        || accesService.samePerimetre(me, a.getIdActeur()))
+                .map(this::toDtoWithPerimetre)
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ActeurDto getByIdWithScopes(Long id) {
+        return toDtoWithPerimetre(getById(id));
+    }
+
+    private ActeurDto toDtoWithPerimetre(Acteur a) {
+        var acces = acteurAccesRepository.findByActeurIdActeur(a.getIdActeur());
+        Set<Long> locs = acces.stream()
+                .filter(x -> x.getTypeAcces() == ActeurAcces.TypeAcces.LOCALISATION)
+                .map(ActeurAcces::getIdCible).collect(Collectors.toSet());
+        Set<Long> progs = acces.stream()
+                .filter(x -> x.getTypeAcces() == ActeurAcces.TypeAcces.PROGRAMME)
+                .map(ActeurAcces::getIdCible).collect(Collectors.toSet());
+        Set<Long> grps = acces.stream()
+                .filter(x -> x.getTypeAcces() == ActeurAcces.TypeAcces.GROUPEMENT)
+                .map(ActeurAcces::getIdCible).collect(Collectors.toSet());
+        return ActeurDto.from(a, locs, progs, grps);
+    }
+
+
+    /* ═══════════ Helpers ═══════════ */
+
+    /** Accepte {"role":{"idRoleActeur":1}} ou {"idRoleActeur":1}. */
+    private static Long resolveRoleId(Acteur a) {
+        if (a.getRole() != null && a.getRole().getIdRoleActeur() != null) {
+            return a.getRole().getIdRoleActeur();
+        }
+        return a.getIdRoleActeur();
+    }
+
+    private RoleActeur findRole(Long idRole) {
+        return roleActeurRepository.findById(idRole)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Rôle introuvable : " + idRole));
+    }
+}
