@@ -2,6 +2,7 @@ package org.solohotseApi;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.solohotseApi.audit.AuditTrailService;
+import org.solohotseApi.repository.ActeurRepository;
 import org.solohotseApi.security.JwtTokenProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.mock.mockito.MockBean;
@@ -29,6 +30,10 @@ public abstract class BaseWebSecurityTest {
     /** SecurityConfig dépend de AuditTrailService (dans le handler d'accès refusé). */
     @MockBean
     protected AuditTrailService auditTrailService;
+
+    /** Le filtre JWT recharge l'acteur en base : il a besoin du repository. */
+    @MockBean
+    protected ActeurRepository acteurRepository;
 
     @BeforeEach
     void resetAudit() {

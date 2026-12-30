@@ -29,7 +29,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(controllers = AuthController.class)
 class BootstrapAdminSecurityTest extends BaseWebSecurityTest {
 
-    @MockBean private ActeurRepository acteurRepository;
     @MockBean private ActeurAccesRepository acteurAccesRepository;
     @MockBean private RoleActeurRepository roleActeurRepository;
     @MockBean private PasswordResetTokenRepository tokenRepository;

@@ -34,7 +34,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Import(LoginAttemptService.class)
 class LoginAttemptSecurityTest extends BaseWebSecurityTest {
 
-    @MockBean private ActeurRepository acteurRepository;
     @MockBean private ActeurAccesRepository acteurAccesRepository;
     @MockBean private RoleActeurRepository roleActeurRepository;
     @MockBean private PasswordResetTokenRepository tokenRepository;
