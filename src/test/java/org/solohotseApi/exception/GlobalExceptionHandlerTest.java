@@ -18,6 +18,7 @@ class GlobalExceptionHandlerTest {
     private final GlobalExceptionHandler handler = new GlobalExceptionHandler(new org.solohotseApi.i18n.Messages(messageSource()));
 
     private static org.springframework.context.MessageSource messageSource() {
+        org.springframework.context.i18n.LocaleContextHolder.setDefaultLocale(java.util.Locale.FRENCH);
         org.springframework.context.support.ReloadableResourceBundleMessageSource s =
                 new org.springframework.context.support.ReloadableResourceBundleMessageSource();
         s.setBasename("classpath:/messages");

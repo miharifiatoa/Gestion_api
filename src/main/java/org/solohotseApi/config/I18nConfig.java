@@ -32,6 +32,16 @@ public class I18nConfig {
         return s;
     }
 
+    /**
+     * Défaut du LocaleContextHolder pour toute thread SANS contexte (jobs,
+     * threads techniques) : le français du contrat, jamais la locale de la JVM
+     * du serveur (un runner anglophone ne doit pas servir l'anglais).
+     */
+    @jakarta.annotation.PostConstruct
+    void defautFrancaisHorsHttp() {
+        org.springframework.context.i18n.LocaleContextHolder.setDefaultLocale(Locale.FRENCH);
+    }
+
     @Bean
     public LocaleResolver localeResolver() {
         AcceptHeaderLocaleResolver r = new AcceptHeaderLocaleResolver();

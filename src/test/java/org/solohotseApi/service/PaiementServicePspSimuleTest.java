@@ -524,6 +524,7 @@ class PaiementServicePspSimuleTest {
     }
 
     private static org.solohotseApi.i18n.Messages messages() {
+        org.springframework.context.i18n.LocaleContextHolder.setDefaultLocale(java.util.Locale.FRENCH);
         org.springframework.context.support.ReloadableResourceBundleMessageSource s =
                 new org.springframework.context.support.ReloadableResourceBundleMessageSource();
         s.setBasename("classpath:/messages");

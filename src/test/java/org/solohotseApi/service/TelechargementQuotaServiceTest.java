@@ -26,6 +26,7 @@ class TelechargementQuotaServiceTest {
     }
 
     private static org.solohotseApi.i18n.Messages messages() {
+        org.springframework.context.i18n.LocaleContextHolder.setDefaultLocale(java.util.Locale.FRENCH);
         org.springframework.context.support.ReloadableResourceBundleMessageSource src =
                 new org.springframework.context.support.ReloadableResourceBundleMessageSource();
         src.setBasename("classpath:/messages");
