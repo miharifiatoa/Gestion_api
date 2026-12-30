@@ -1,37 +1,35 @@
 package org.solohotseApi.service;
 
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.time.Duration;
-import java.time.Instant;
-import java.util.ArrayDeque;
-import java.util.Deque;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
-
 /**
- * Quota applicatif de téléchargements par acteur (fenêtre glissante d'une
- * heure, en mémoire). Objectifs :
- * <ul>
- *   <li>limiter l'usure des URL signées MinIO et le trafic sortant ;</li>
- *   <li>retarder le scraping massif par un compte acheteur compromis.</li>
- * </ul>
- * Chaque instance compte indépendamment (le quota réel par acteur est au plus
- * celui-ci par instance derrière un répartiteur de charge) : garde-fou léger,
- * pas un compteur global distribué.
+ * Orchestration du quota de téléchargements par acteur (429 au-delà du plafond).
+ * Délègue le comptage à {@link TelechargementCompteur} (mémoire par défaut,
+ * Redis si {@code app.telechargement.compteur=redis}) et construit la réponse
+ * internationalisée : le contrat {@code {message}} reste en français.
+ *
+ * <p>Dégradation : si le compteur Redis est momentanément joignable mais
+ * échoue, le téléchargement est AUTORISÉ (disponibilité prioritaire) et
+ * l'incident est journalisé — le quota n'est pas appliqué pendant l'incident.</p>
  */
+@Slf4j
 @Service
 public class TelechargementQuotaService {
 
-    private final Map<Long, Deque<Instant>> hits = new ConcurrentHashMap<>();
+    private final TelechargementCompteur compteur;
+    private final org.solohotseApi.i18n.Messages messages;
     private final int maxParHeure;
-    private static final Duration FENETRE = Duration.ofHours(1);
 
     public TelechargementQuotaService(
+            TelechargementCompteur compteur,
+            org.solohotseApi.i18n.Messages messages,
             @Value("${app.telechargement.max-par-heure:60}") int maxParHeure) {
+        this.compteur = compteur;
+        this.messages = messages;
         this.maxParHeure = Math.max(1, maxParHeure);
     }
 
@@ -41,31 +39,28 @@ public class TelechargementQuotaService {
      */
     public void verifierEtReserver(Long idActeur) {
         if (idActeur == null) return;
-        Instant limite = Instant.now().minus(FENETRE);
-        Deque<Instant> file = hits.computeIfAbsent(idActeur, k -> new ArrayDeque<>());
-        synchronized (file) {
-            purger(file, limite);
-            if (file.size() >= maxParHeure) {
-                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
-                        "Quota de téléchargements atteint (" + maxParHeure + " par heure). Réessayez plus tard.");
-            }
-            file.addLast(Instant.now());
+        boolean autorise;
+        try {
+            autorise = compteur.essayerReserver(idActeur);
+        } catch (org.springframework.data.redis.RedisConnectionFailureException
+                 | org.springframework.data.redis.RedisSystemException e) {
+            log.warn("Compteur de quota indisponible ({}) : téléchargement autorisé sans quota", e.toString());
+            return;
+        }
+        if (!autorise) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                    messages.t("erreur.quota.telechargement", maxParHeure));
         }
     }
 
     /** Nombre de téléchargements restants pour l'acteur dans la fenêtre courante (diagnostic/tests). */
     public int restants(Long idActeur) {
-        Deque<Instant> file = hits.get(idActeur);
-        if (file == null) return maxParHeure;
-        synchronized (file) {
-            purger(file, Instant.now().minus(FENETRE));
-            return Math.max(0, maxParHeure - file.size());
-        }
-    }
-
-    private static void purger(Deque<Instant> file, Instant limite) {
-        while (!file.isEmpty() && file.peekFirst().isBefore(limite)) {
-            file.pollFirst();
+        try {
+            return compteur.restants(idActeur);
+        } catch (org.springframework.data.redis.RedisConnectionFailureException
+                 | org.springframework.data.redis.RedisSystemException e) {
+            log.warn("Compteur de quota indisponible ({}) : lecture impossible, plafond complet supposé", e.toString());
+            return maxParHeure;
         }
     }
 }

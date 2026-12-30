@@ -18,9 +18,20 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 class TelechargementQuotaServiceTest {
 
+    private MemoireTelechargementCompteur compteur;
+
     private TelechargementQuotaService service(int max) {
-        TelechargementQuotaService s = new TelechargementQuotaService(max);
-        return s;
+        compteur = new MemoireTelechargementCompteur(max);
+        return new TelechargementQuotaService(compteur, messages(), max);
+    }
+
+    private static org.solohotseApi.i18n.Messages messages() {
+        org.springframework.context.support.ReloadableResourceBundleMessageSource src =
+                new org.springframework.context.support.ReloadableResourceBundleMessageSource();
+        src.setBasename("classpath:/messages");
+        src.setDefaultEncoding("UTF-8");
+        src.setFallbackToSystemLocale(false);
+        return new org.solohotseApi.i18n.Messages(src);
     }
 
     @Test
@@ -67,7 +78,7 @@ class TelechargementQuotaServiceTest {
         // Simule un téléchargement vieux de 2 h : sorti de la fenêtre d'une heure
         @SuppressWarnings("unchecked")
         java.util.Map<Long, Deque<Instant>> hits =
-                (java.util.Map<Long, Deque<Instant>>) ReflectionTestUtils.getField(s, "hits");
+                (java.util.Map<Long, Deque<Instant>>) ReflectionTestUtils.getField(compteur, "hits");
         Deque<Instant> file = hits.get(1L);
         file.clear();
         file.addLast(Instant.now().minus(java.time.Duration.ofHours(2)));
@@ -85,5 +96,39 @@ class TelechargementQuotaServiceTest {
     void acteurAbsent_rienNeSePasse() {
         TelechargementQuotaService s = service(1);
         assertThatCode(() -> s.verifierEtReserver(null)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void quotaAtteint_message429Internationalise() {
+        TelechargementQuotaService s = service(5);
+        TelechargementCompteur plein = new TelechargementCompteur() {
+            @Override public boolean essayerReserver(Long idActeur) { return false; }
+            @Override public int restants(Long idActeur) { return 0; }
+        };
+        TelechargementQuotaService stub = new TelechargementQuotaService(plein, messages(), 5);
+        assertThatThrownBy(() -> stub.verifierEtReserver(1L))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(e -> {
+                    ResponseStatusException rse = (ResponseStatusException) e;
+                    assertThat(rse.getStatusCode().value()).isEqualTo(429);
+                    assertThat(rse.getReason())
+                            .isEqualTo("Quota de téléchargements atteint (5 par heure). Réessayez plus tard.");
+                });
+    }
+
+    @Test
+    void compteurIndisponible_telechargementAutorise() {
+        TelechargementCompteur enPanne = new TelechargementCompteur() {
+            @Override public boolean essayerReserver(Long idActeur) {
+                throw new org.springframework.data.redis.RedisConnectionFailureException("redis down");
+            }
+            @Override public int restants(Long idActeur) {
+                throw new org.springframework.data.redis.RedisConnectionFailureException("redis down");
+            }
+        };
+        TelechargementQuotaService s = new TelechargementQuotaService(enPanne, messages(), 5);
+        // Dégradation : disponibilité du téléchargement prioritaire
+        assertThatCode(() -> s.verifierEtReserver(1L)).doesNotThrowAnyException();
+        assertThat(s.restants(1L)).isEqualTo(5);
     }
 }
