@@ -26,6 +26,7 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -167,7 +168,7 @@ class PaiementServicePspSimuleTest {
         Paiement p = service.initier(10L, Paiement.Fournisseur.PAYPAL, "key-1", 2L);
 
         assertThat(p.getRefExterne()).isEqualTo("order_1");
-        assertThat(p.getRefTransaction()).isEqualTo("tx_9");     // ← base du rapprochement serveur
+        assertThat(p.getRefTransaction()).isEqualTo("9");        // transactionId Long → String (base du rapprochement serveur)
         assertThat(p.getUrlApprobation()).isEqualTo("https://approve");
     }
 
@@ -180,7 +181,7 @@ class PaiementServicePspSimuleTest {
         Paiement p = service.initier(10L, Paiement.Fournisseur.CARTE, "key-1", 2L);
 
         assertThat(p).isSameAs(existant);
-        verify(pripeo, never()).creerCarte(any(), any(), any(), any(), any(), any());
+        verify(pripeo, never()).creerCarte(anyLong(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -245,6 +246,7 @@ class PaiementServicePspSimuleTest {
                 .fournisseur(Paiement.Fournisseur.CARTE)
                 .statut(Paiement.Statut.INITIE)
                 .montant(new BigDecimal("20.00")).devise("USD")
+                .montantCommande(new BigDecimal("100000.00")).deviseCommande("MGA")
                 .build();
         when(paiements.save(any(Paiement.class))).thenAnswer(inv -> {
             Paiement p = inv.getArgument(0);
@@ -290,7 +292,7 @@ class PaiementServicePspSimuleTest {
             return p;
         });
         when(paiements.findById(500L)).thenAnswer(inv -> Optional.of(initie));
-        when(pripeo.creerCarte(any(), any(), any(), any(), any(), any()))
+        when(pripeo.creerCarte(anyLong(), any(), any(), any(), any(), any()))
                 .thenThrow(new PripeoClient.PripeoException("PRIPEO injoignable", null));
 
         assertThatThrownBy(() -> service.initier(10L, Paiement.Fournisseur.CARTE, "key-1", 2L))
