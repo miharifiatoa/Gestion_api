@@ -9,7 +9,6 @@ import org.junit.jupiter.api.Test;
 import org.solohotseApi.entity.Media;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -45,7 +44,7 @@ class SearchSpecsPretOnlyTest {
         Predicate resultat = SearchSpecs.pretOnly().toPredicate(root, query, cb);
 
         assertThat(resultat).isSameAs(combine);
-        verify(cb).equal(pStatut, eq(Media.MediaStatut.PRET));
+        verify(cb).equal(pStatut, Media.MediaStatut.PRET);
         verify(cb).isNull(pSupprime);
     }
 
