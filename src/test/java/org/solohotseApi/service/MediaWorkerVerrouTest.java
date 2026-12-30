@@ -167,6 +167,9 @@ class MediaWorkerVerrouTest {
                 .thenReturn(Optional.of(original));
         when(minio.getObject(any(GetObjectArgs.class))).thenThrow(new java.io.IOException("MinIO down"));
         finalizePretPossible();
+        // Le compteur FAILED doit renvoyer 1 (le stub générique any() renverrait 0 → PRET)
+        when(traitementRepo.countByIdMediaAndStatutIn(1L, List.of("PENDING", "RUNNING"))).thenReturn(0L);
+        when(traitementRepo.countByIdMediaAndStatutIn(1L, List.of("FAILED"))).thenReturn(1L);
         Media m = mediaEnTraitement();
         when(mediaRepo.findById(1L)).thenReturn(Optional.of(m));
 
@@ -215,7 +218,7 @@ class MediaWorkerVerrouTest {
         worker.drain();
 
         assertThat(m.getStatut()).isEqualTo(Media.MediaStatut.ECHEC);
-        verify(notificationService).mediaEchec(m, 2);   // 2 variantes manquantes
+        verify(notificationService).mediaEchec(m, 1);   // 1 variante manquante (APERCU)
     }
 
     @Test
