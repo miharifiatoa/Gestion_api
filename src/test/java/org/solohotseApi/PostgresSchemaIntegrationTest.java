@@ -1,6 +1,5 @@
 package org.solohotseApi;
 
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.ClassOrderer;
 import org.junit.jupiter.api.Nested;
@@ -11,17 +10,17 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
 
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * Tests d'intégration sur un PostgreSQL RÉEL (Testcontainers) — valident le
- * chemin de démarrage complet, impossible à tester sans base :
+ * Tests d'intégration sur un PostgreSQL RÉEL — valident le chemin de démarrage
+ * complet, impossible à tester sans base :
  * <ol>
  *   <li><b>Base fraîche + Flyway + ddl-auto=update</b> : les migrations gardées
  *       ne plantent pas, Hibernate crée le schéma complet, le rôle CLIENT est
@@ -30,36 +29,33 @@ import static org.assertj.core.api.Assertions.assertThat;
  *       le schéma existant — Hibernate valide chaque entité contre le schéma
  *       réel (fumée du mode production).</li>
  * </ol>
- * Les classes imbriquées sont ordonnées (A avant B) : le schéma doit être créé
- * par A avant d'être validé par B, sur la MÊME base.
+ * La base est fournie par le service PostgreSQL du workflow CI (variables
+ * IT_PG_*). Sans elles (ex. exécution locale sans base), les tests sont
+ * proprement IGNORÉS — jamais en échec. Les classes imbriquées sont ordonnées
+ * (A avant B) : le schéma est créé par A puis validé par B sur la MÊME base.
  */
 @TestClassOrder(ClassOrderer.ClassName.class)
 class PostgresSchemaIntegrationTest {
 
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withDatabaseName("gestion_it")
-            .withUsername("it")
-            .withPassword("it_secret");
-
-    @BeforeAll
-    static void demarrerPostgres() {
-        // Volontairement sans garde : si Docker est indisponible, l'exception
-        // réelle remonte dans l'annotation CI (diagnostic exact).
-        POSTGRES.start();
+    private static String env(String cle, String defaut) {
+        String v = System.getenv(cle);
+        return (v == null || v.isBlank()) ? defaut : v;
     }
 
-    @AfterAll
-    static void arreterPostgres() {
-        if (POSTGRES.isRunning()) {
-            POSTGRES.stop();
-        }
+    /** Le workflow CI fournit IT_PG_HOST ; sans lui, tout le lot est ignoré. */
+    static boolean serviceDisponible() {
+        return System.getenv("IT_PG_HOST") != null && !System.getenv("IT_PG_HOST").isBlank();
     }
 
     @DynamicPropertySource
     static void datasource(DynamicPropertyRegistry r) {
-        r.add("spring.datasource.url", POSTGRES::getJdbcUrl);
-        r.add("spring.datasource.username", () -> "it");
-        r.add("spring.datasource.password", () -> "it_secret");
+        String hote = env("IT_PG_HOST", "localhost");
+        String port = env("IT_PG_PORT", "5432");
+        String base = env("IT_PG_DB", "gestion_it");
+        r.add("spring.datasource.url",
+                () -> "jdbc:postgresql://" + hote + ":" + port + "/" + base);
+        r.add("spring.datasource.username", () -> env("IT_PG_USER", "it"));
+        r.add("spring.datasource.password", () -> env("IT_PG_PASSWORD", "it_secret"));
         // Secrets valides (SecretStartupValidator exige ≥ 32/16 caractères et
         // refuse les valeurs de démonstration).
         r.add("app.jwt.secret", () -> "cle-jwt-integration-0123456789abcdef0123456789");
@@ -86,6 +82,12 @@ class PostgresSchemaIntegrationTest {
     @Nested
     @SpringBootTest(properties = "spring.jpa.hibernate.ddl-auto=update")
     class A_DemarrageSurBaseFraiche {
+
+        @BeforeAll
+        static void exigerLeService() {
+            assumeTrue(serviceDisponible(),
+                    "PostgreSQL d'intégration non fourni (IT_PG_HOST absent) : ignoré");
+        }
 
         @Autowired JdbcTemplate jdbc;
 
@@ -118,6 +120,12 @@ class PostgresSchemaIntegrationTest {
     @SpringBootTest(properties = "spring.jpa.hibernate.ddl-auto=validate")
     class B_ValidationDuSchemaEnModeProduction {
 
+        @BeforeAll
+        static void exigerLeService() {
+            assumeTrue(serviceDisponible(),
+                    "PostgreSQL d'intégration non fourni (IT_PG_HOST absent) : ignoré");
+        }
+
         @Autowired JdbcTemplate jdbc;
 
         @Test
@@ -128,7 +136,6 @@ class PostgresSchemaIntegrationTest {
                     "SELECT COUNT(*) FROM flyway_schema_history WHERE success = true", Integer.class);
             assertThat(migrations).isGreaterThanOrEqualTo(4);
 
-            // Aucune migration supplémentaire n'a été rejouée (baseline déjà posée)
             Integer tables = jdbc.queryForObject(
                     "SELECT COUNT(*) FROM information_schema.tables WHERE table_name = 'paiement'",
                     Integer.class);
