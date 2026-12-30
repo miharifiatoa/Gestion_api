@@ -16,5 +16,8 @@ DO $$ BEGIN
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'media_traitement') THEN
     ALTER TABLE media_traitement ADD COLUMN IF NOT EXISTS demarre_le TIMESTAMP;
     CREATE INDEX IF NOT EXISTS ix_media_traitement_media_statut ON media_traitement (id_media, statut);
+    -- Tâches RUNNING au moment de la migration = interrompues par un ancien
+    -- worker (colonne demarre_le absente) : remises en file pour reprise.
+    UPDATE media_traitement SET statut = 'PENDING', demarre_le = NULL WHERE statut = 'RUNNING';
   END IF;
 END $$;
