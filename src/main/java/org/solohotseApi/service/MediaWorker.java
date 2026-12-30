@@ -19,8 +19,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.imageio.ImageIO;
 import java.awt.Graphics2D;
@@ -62,6 +62,11 @@ public class MediaWorker {
     private final MediaMetadonneesRepository metadonneesRepo;
     private final MediaSerieService serieService;
     private final NotificationService notificationService;
+    /** Transactions explicites : les @Transactional du même bean ne passent pas par le proxy. */
+    private final TransactionTemplate tx;
+
+    /** Tâches RUNNING sans évolution depuis ce délai : reprises (worker mort après réservation). */
+    static final int REPRISE_MINUTES = 30;
 
     public MediaWorker(
             MinioClient minioClient,
@@ -73,7 +78,8 @@ public class MediaWorker {
             MediaSerieService serieService,
             NotificationService notificationService,
             @Value("${antivirus.enabled:true}") boolean antivirusEnabled,
-            @Value("${antivirus.socket:/var/run/clamav/clamd.ctl}") String clamdSocket
+            @Value("${antivirus.socket:/var/run/clamav/clamd.ctl}") String clamdSocket,
+            PlatformTransactionManager txManager
     ) {
         this.minioClient = minioClient;
         this.bucketName = bucketName;
@@ -85,36 +91,55 @@ public class MediaWorker {
         this.notificationService = notificationService;
         this.antivirusEnabled = antivirusEnabled;
         this.clamdSocket = clamdSocket;
+        this.tx = new TransactionTemplate(txManager);
     }
 
     /** Résultat d'un redimensionnement : bytes + dimensions réelles du fichier produit. */
     private record Resized(byte[] data, int width, int height) {}
 
     // ========================================================================
-    // BOUCLE PRINCIPALE — consomme les tâches avec FOR UPDATE SKIP LOCKED
-    // Correctif B12 : @Transactional sorti de la boucle — chaque tâche a sa
-    // propre transaction (REQUIRES_NEW) pour éviter les verrous longs.
-    // Correctif getId() → getIdTraitement().
+    // BOUCLE PRINCIPALE — consommée avec FOR UPDATE SKIP LOCKED.
+    // 1. RÉSERVATION transactionnelle : les tâches passent RUNNING (persisté)
+    //    AVANT tout travail → une autre instance ne les reprend pas (fini le
+    //    double traitement : l'ancien code libérait le verrou SKIP LOCKED dès
+    //    la fin du SELECT, avant le traitement).
+    // 2. Chaque tâche a sa propre transaction (TransactionTemplate explicite —
+    //    un @Transactional appelé depuis drain() ne passait PAS par le proxy,
+    //    et tournait donc sans transaction).
+    // 3. Les RUNNING bloqués (crash après réservation) sont repris au prochain
+    //    tour (REPRISE_MINUTES).
     // ========================================================================
 
     @Scheduled(fixedDelay = 15_000)
     public void drain() {
-        List<MediaTraitement> batch = traitementRepo.lockPending(3);
-        for (MediaTraitement t : batch) {
+        List<Long> ids = tx.execute(s -> {
+            int repris = traitementRepo.reprendreLesBloques(
+                    LocalDateTime.now().minusMinutes(REPRISE_MINUTES));
+            if (repris > 0) log.info("MediaWorker : {} tâche(s) RUNNING bloquée(s) reprise(s)", repris);
+
+            List<MediaTraitement> batch = traitementRepo.lockPending(3);
+            batch.forEach(t -> {
+                t.setStatut("RUNNING");
+                t.setDemarreLe(LocalDateTime.now());
+            });
+            return batch.stream().map(MediaTraitement::getIdTraitement).toList();
+        });
+        if (ids == null || ids.isEmpty()) return;
+
+        for (Long id : ids) {
             try {
-                traiterUn(t.getIdTraitement());
+                tx.executeWithoutResult(s -> traiterUn(id));
             } catch (Exception e) {
-                log.error("Échec traitement {} pour média {}", t.getIdTraitement(), e);
+                log.error("Échec traitement {}", id, e);
             }
         }
     }
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    /** Traite UNE tâche réservée — exécuté dans la transaction posée par drain(). */
     public void traiterUn(Long idTraitement) {
         MediaTraitement t = traitementRepo.findById(idTraitement).orElse(null);
         if (t == null) return;
 
-        t.setStatut("RUNNING");
         try {
             execute(t);
             t.setStatut("DONE");
