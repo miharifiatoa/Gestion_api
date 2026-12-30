@@ -57,9 +57,12 @@ public class PaiementService {
     @Value("${paiement.expiration-heures:24}") private int expirationHeures;
     @Value("${pripeo.paypal-enabled:false}") private boolean paypalActif;
 
+    private final org.solohotseApi.i18n.Messages messages;
+
     public PaiementService(CommandeRepository commandes, PaiementRepository paiements, ActeurRepository acteurs,
                            PripeoClient pripeo, DeviseService devises, AuditService audit,
-                           ApplicationEventPublisher events, PlatformTransactionManager txManager) {
+                           ApplicationEventPublisher events, PlatformTransactionManager txManager,
+                           org.solohotseApi.i18n.Messages messages) {
         this.commandes = commandes;
         this.paiements = paiements;
         this.acteurs = acteurs;
@@ -68,10 +71,11 @@ public class PaiementService {
         this.audit = audit;
         this.events = events;
         this.tx = new TransactionTemplate(txManager);
+        this.messages = messages;
     }
 
     private record Prep(Paiement paiement, boolean pret) {}
-    private record Init(String ref, String secret, String url) {}
+    private record Init(String ref, String secret, String url, String refTransaction) {}
 
     private static long centimes(BigDecimal v) {
         return v.setScale(2, RoundingMode.HALF_UP).movePointRight(2).longValueExact();
@@ -87,9 +91,9 @@ public class PaiementService {
 
     public Paiement initier(Long idCommande, Paiement.Fournisseur f, String key, Long idActeur) {
         if (!pripeo.estConfigure())
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Paiement en ligne non active");
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, messages.t("erreur.paiement.psp.inactif"));
         if (f == Paiement.Fournisseur.PAYPAL && !paypalActif)
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "PayPal non active");
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, messages.t("erreur.paiement.paypal.inactif"));
 
         Prep prep;
         try {
@@ -114,12 +118,13 @@ public class PaiementService {
                 x.setStatut(Paiement.Statut.ECHEC);
                 x.setErreur(tronquer(e.getMessage()));
             }));
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Service de paiement indisponible, reessayez");
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, messages.t("erreur.paiement.psp.indisponible"));
         }
 
         return tx.execute(s -> {
             Paiement x = paiements.findById(idP).orElseThrow();
             x.setRefExterne(r.ref());
+            x.setRefTransaction(r.refTransaction());
             x.setSecretClient(r.secret());
             x.setUrlApprobation(r.url());
             x.setStatut(Paiement.Statut.EN_ATTENTE);
@@ -130,15 +135,18 @@ public class PaiementService {
     }
 
     private Prep preparer(Long idCommande, Paiement.Fournisseur f, String key, Long idActeur) {
-        Commande c = commandes.findById(idCommande)
+        // Verrou de ligne sur la commande : serialise les initiations concurrentes
+        // (doublon de reference, deux paiements EN_ATTENTE simultanes) tant que la
+        // transaction de preparation n'est pas terminee.
+        Commande c = commandes.findForUpdate(idCommande)
                 .filter(x -> idActeur.equals(x.getIdActeur()))
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Commande introuvable"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, messages.t("erreur.paiement.commande.introuvable")));
 
         var deja = paiements.findByIdCommandeAndIdempotencyKey(idCommande, key);
         if (deja.isPresent()) return new Prep(deja.get(), true);
 
         if (!EN_ATTENTE.equals(c.getStatut()))
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Commande non payable");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, messages.t("erreur.paiement.commande.non.payable"));
 
         var recent = paiements.findFirstByIdCommandeAndFournisseurAndStatutAndCreeLeAfterOrderByCreeLeDesc(
                 idCommande, f, Paiement.Statut.EN_ATTENTE, LocalDateTime.now().minus(REPRISE));
@@ -157,11 +165,11 @@ public class PaiementService {
             try {
                 montant = (BigDecimal) devises.convertir(c.getTotal(), devSrc, devPay).get("montant");
             } catch (IllegalArgumentException e) {
-                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Devise non convertible : " + devSrc);
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, messages.t("erreur.paiement.devise.non.convertible", devSrc));
             }
         }
         if (montant == null || montant.signum() <= 0)
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Montant invalide");
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, messages.t("erreur.paiement.montant.invalide"));
 
         Paiement p = paiements.save(Paiement.builder()
                 .idCommande(idCommande).idActeur(idActeur).fournisseur(f).idempotencyKey(key)
@@ -181,13 +189,15 @@ public class PaiementService {
         if (p.getFournisseur() == Paiement.Fournisseur.CARTE) {
             var x = pripeo.creerCarte(cts, p.getDevise(), c.getReference(), desc, nom, email);
             if (x.paymentId() == null || x.clientSecret() == null) throw new PripeoException("Reponse carte incomplete", null);
-            return new Init(x.paymentId(), x.clientSecret(), null);
+            return new Init(x.paymentId(), x.clientSecret(), null, null);
         }
         String retour = front + "/?commande=" + c.getIdCommande() + "&paiement=" + p.getIdPaiement();
         var x = pripeo.creerPaypal(cts, p.getDevise(), c.getReference(), desc, nom, email,
                 retour + "&pp=ok", retour + "&pp=annule");
         if (x.orderId() == null || x.lienApprobation() == null) throw new PripeoException("Reponse PayPal incomplete", null);
-        return new Init(x.orderId(), null, x.lienApprobation());
+        // transactionId (Long chez PRIPEO) : stocké en String pour le rapprochement serveur
+        return new Init(x.orderId(), null, x.lienApprobation(),
+                x.transactionId() == null ? null : String.valueOf(x.transactionId()));
     }
 
     // ======================================================================
@@ -197,14 +207,30 @@ public class PaiementService {
     @Transactional
     public Paiement verifier(Long idPaiement, Long idActeur, boolean staff) {
         Paiement p = charger(idPaiement, idActeur, staff);
-        if (p.getStatut() == Paiement.Statut.EN_ATTENTE && p.getFournisseur() == Paiement.Fournisseur.CARTE) {
+        if (p.getStatut() == Paiement.Statut.EN_ATTENTE) {
             try {
-                verifierCarte(p);
+                if (p.getFournisseur() == Paiement.Fournisseur.CARTE) {
+                    verifierCarte(p);
+                } else if (p.getFournisseur() == Paiement.Fournisseur.PAYPAL
+                        && p.getRefTransaction() != null) {
+                    // Rapprochement serveur PayPal : la capture peut avoir réussi
+                    // sans que la reponse nous soit parvenue.
+                    verifierPaypal(p);
+                }
             } catch (PripeoException e) {
                 log.warn("Verification paiement #{} impossible : {}", idPaiement, e.getMessage());   // le suivi reessaiera
             }
         }
         return p;
+    }
+
+    /** Rapprochement PayPal : verifie le montant reellement capture chez PRIPEO. */
+    private void verifierPaypal(Paiement p) {
+        var t = pripeo.transaction(p.getRefTransaction());
+        if ("reussi".equalsIgnoreCase(t.statut())) {
+            // montant/devise/reference valides par finaliser (ANOMALIE si ecart)
+            finaliser(p, t.montantTotal(), t.devise(), t.referenceCommande(), t.commissionPripeo());
+        }
     }
 
     private void verifierCarte(Paiement p) {
@@ -226,10 +252,18 @@ public class PaiementService {
         if (p.getFournisseur() == Paiement.Fournisseur.PAYPAL && p.getStatut() == Paiement.Statut.EN_ATTENTE) {
             try {
                 var r = pripeo.capturerPaypal(p.getRefExterne());
-                if ("reussi".equalsIgnoreCase(r.statut())) finaliser(p, null, null, null, null);
+                if ("reussi".equalsIgnoreCase(r.statut())) {
+                    // Rapprochement serveur : le montant capture chez PRIPEO est
+                    // verifie avant de passer la commande a PAYEE (comme la carte).
+                    if (p.getRefTransaction() != null) {
+                        verifierPaypal(p);
+                    } else {
+                        finaliser(p, null, null, null, null);
+                    }
+                }
             } catch (PripeoException e) {
                 log.error("Capture PayPal #{} echouee : {}", idPaiement, e.getMessage());
-                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Capture impossible, reessayez");
+                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, messages.t("erreur.paiement.capture.impossible"));
             }
         }
         return p;
@@ -278,11 +312,11 @@ public class PaiementService {
         Paiement p = paiements.findForUpdate(idPaiement)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         if (p.getStatut() != Paiement.Statut.CONFIRME || p.getFournisseur() != Paiement.Fournisseur.CARTE)
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Remboursement impossible");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, messages.t("erreur.paiement.remboursement.impossible"));
         try {
             pripeo.rembourser(p.getRefExterne(), null, raison);
         } catch (PripeoException e) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Remboursement refuse par le fournisseur");
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, messages.t("erreur.paiement.remboursement.refuse"));
         }
         p.setStatut(Paiement.Statut.REMBOURSE);
         Commande c = commandes.findForUpdate(p.getIdCommande()).orElseThrow();
@@ -304,6 +338,12 @@ public class PaiementService {
             for (Paiement p : paiements.lockCartesEnAttente(limite)) {
                 try { verifierCarte(p); }
                 catch (Exception e) { log.warn("Rapprochement #{} : {}", p.getIdPaiement(), e.getMessage()); }
+            }
+            // PayPal : si la capture a abouti chez PRIPEO mais que notre reponse
+            // a ete perdue, le rapprochement serveur finalise la commande.
+            for (Paiement p : paiements.lockPaypalEnAttente(limite)) {
+                try { verifierPaypal(p); }
+                catch (Exception e) { log.warn("Rapprochement PayPal #{} : {}", p.getIdPaiement(), e.getMessage()); }
             }
         }
 

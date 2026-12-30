@@ -5,6 +5,9 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import org.solohotseApi.entity.Acteur;
+import org.solohotseApi.entity.RoleActeur;
+import org.solohotseApi.repository.ActeurRepository;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -15,12 +18,27 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
+/**
+ * Filtre d'authentification JWT.
+ *
+ * <p>Contrairement à une version antérieure qui se fiait uniquement aux
+ * claims du jeton, ce filtre recharge l'acteur en base à chaque requête pour :</p>
+ * <ul>
+ *   <li>refuser l'accès si le compte est désactivé ({@code actif = false}) ;</li>
+ *   <li>reconstruire les autorités <em>actuelles</em> à partir du rôle en base,
+ *        afin qu'une modification de permissions ou de rôle s'applique
+ *        immédiatement (le jeton devient une simple clé, pas une source de droits).</li>
+ * </ul>
+ */
 @Component
 @RequiredArgsConstructor
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtTokenProvider tokenProvider;
+    private final ActeurRepository acteurRepository;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request,
@@ -33,36 +51,46 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         if (header != null && header.startsWith("Bearer ")) {
             String token = header.substring(7);
             if (tokenProvider.validate(token)) {
-                String username  = tokenProvider.getUsername(token);
-                Long idActeur    = tokenProvider.getIdActeur(token);
-                String roleCode  = tokenProvider.getRoleCode(token);
-                var permissions  = tokenProvider.getPermissions(token);
+                String username = tokenProvider.getUsername(token);
+                Long idActeur = tokenProvider.getIdActeur(token);
 
-                List<SimpleGrantedAuthority> authorities = new ArrayList<>();
+                // Rechargement de l'acteur + vérification actif + reconstruction
+                // des autorités à partir du rôle courant.
+                Acteur acteur = (idActeur == null)
+                        ? null
+                        : acteurRepository.findByIdWithRoleAndPersonne(idActeur).orElse(null);
 
-                // 1. Permissions granulaires (ex. MEDIA_WRITE, COMMANDE_READ…)
-                if (permissions != null) {
-                    permissions.forEach(p -> authorities.add(new SimpleGrantedAuthority(p)));
-                }
+                if (acteur != null && Boolean.TRUE.equals(acteur.getActif())) {
+                    List<SimpleGrantedAuthority> authorities = new ArrayList<>();
 
-                // 2. Code du rôle : on ajoute les DEUX variantes
-                //    - "CLIENT"       → utilisé par Roles.isClient et hasAuthority("CLIENT")
-                //    - "ROLE_CLIENT"  → convention Spring (hasRole("CLIENT"))
-                if (roleCode != null && !roleCode.isBlank()) {
-                    String code = roleCode.trim().toUpperCase();
-                    authorities.add(new SimpleGrantedAuthority(code));         // ⬅️ AJOUT
-                    if (!code.startsWith("ROLE_")) {
-                        authorities.add(new SimpleGrantedAuthority("ROLE_" + code));
+                    RoleActeur role = acteur.getRole();
+                    if (role != null) {
+                        // 1. Permissions granulaires du rôle (actuelles)
+                        Set<RoleActeur.Permission> perms = role.getPermissions();
+                        if (perms != null) {
+                            perms.stream()
+                                    .map(Enum::name)
+                                    .forEach(p -> authorities.add(new SimpleGrantedAuthority(p)));
+                        }
+                        // 2. Code du rôle : deux variantes (code brut + ROLE_ préfixé)
+                        if (role.getCode() != null && !role.getCode().isBlank()) {
+                            String code = role.getCode().trim().toUpperCase();
+                            authorities.add(new SimpleGrantedAuthority(code));
+                            if (!code.startsWith("ROLE_")) {
+                                authorities.add(new SimpleGrantedAuthority("ROLE_" + code));
+                            }
+                        }
                     }
+
+                    var auth = new UsernamePasswordAuthenticationToken(acteur.getIdActeur(), null, authorities);
+                    auth.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+                    SecurityContextHolder.getContext().setAuthentication(auth);
+
+                    // Conserve le username pour les logs/debug
+                    request.setAttribute("jwt.username", username);
                 }
-
-                // Principal = idActeur (utilisable via @AuthenticationPrincipal Long)
-                var auth = new UsernamePasswordAuthenticationToken(idActeur, null, authorities);
-                auth.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-                SecurityContextHolder.getContext().setAuthentication(auth);
-
-                // Conserve le username pour les logs/debug
-                request.setAttribute("jwt.username", username);
+                // Sinon (acteur absent / désactivé / jeton invalide) : pas d'authentification,
+                // la requête reste anonyme et sera refusée par la chaîne de sécurité.
             }
         }
         filterChain.doFilter(request, response);

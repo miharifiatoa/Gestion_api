@@ -26,6 +26,16 @@ public class MediaSearchService {
 
     @Transactional(readOnly = true)
     public Page<MediaDto> search(Specification<Media> spec, Pageable pageable) {
+        return search(spec, pageable, false);
+    }
+
+    /**
+     * @param publicView vrai pour les non-staff (anonyme / client) : le mapper
+     *                   stripe GPS, OCR, clés de stockage et indicateurs
+     *                   mineur / consentement.
+     */
+    @Transactional(readOnly = true)
+    public Page<MediaDto> search(Specification<Media> spec, Pageable pageable, boolean publicView) {
         Page<Media> page = mediaRepo.findAll(spec, pageable);
 
         // Batch fetch des acteurs pour éviter le N+1
@@ -37,7 +47,7 @@ public class MediaSearchService {
                 .collect(Collectors.toMap(Acteur::getIdActeur, Acteur::getNomUtilisateur));
 
         return page.map(m -> {
-            MediaDto dto = MediaDto.from(m);                 // ⬅️ mapper centralisé
+            MediaDto dto = MediaDto.from(m, publicView);     // ⬅️ mapper centralisé
             // Enrichissement : nom d'utilisateur de l'auteur
             dto.setNomAuteur(noms.get(m.getIdAuteur()));
             return dto;

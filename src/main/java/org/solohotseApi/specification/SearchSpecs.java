@@ -68,6 +68,18 @@ public class SearchSpecs {
         };
     }
 
+    /**
+     * Contrainte de sécurité pour la recherche publique de médias :
+     * seuls les médias {@code PRET} et non supprimés sont visibles par les
+     * non-staff (anonyme / client).
+     */
+    public static Specification<Media> pretOnly() {
+        return (root, query, cb) -> cb.and(
+                cb.equal(root.get("statut"), Media.MediaStatut.PRET),
+                cb.isNull(root.get("supprimeLe"))
+        );
+    }
+
 
     public static Specification<Media> media(
             String q,            // recherche plein texte (titre + texteExtrait)

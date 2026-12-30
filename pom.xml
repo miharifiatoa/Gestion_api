@@ -70,6 +70,27 @@
             <artifactId>spring-boot-starter-data-jpa</artifactId>
         </dependency>
 
+        <!-- ═════════ QUOTA DISTRIBUÉ (Redis, optionnel) ═════════
+             Utilisé seulement si app.telechargement.compteur=redis ;
+             par défaut le compteur mémoire est utilisé (aucune connexion). -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis</artifactId>
+        </dependency>
+
+        <!-- ═════════ MIGRATIONS DE SCHÉMA (Flyway) ═════════
+             baseline-on-migrate pour la base existante ; le schéma courant
+             reste créé par ddl-auto (dev) et les évolutions passent par les
+             migrations V*. Version gérée par le BOM Spring Boot. -->
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-database-postgresql</artifactId>
+        </dependency>
+
         <dependency>
             <groupId>org.postgresql</groupId>
             <artifactId>postgresql</artifactId>
@@ -199,6 +220,7 @@
             <artifactId>spring-security-test</artifactId>
             <scope>test</scope>
         </dependency>
+
 
     </dependencies>
 

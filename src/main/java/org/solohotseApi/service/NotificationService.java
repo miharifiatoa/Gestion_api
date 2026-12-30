@@ -5,8 +5,10 @@ import org.solohotseApi.dto.notification.NotificationDto;
 import org.solohotseApi.entity.Media;
 import org.solohotseApi.entity.Notification;
 import org.solohotseApi.repository.NotificationRepository;
+import org.solohotseApi.security.Roles;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -184,36 +186,52 @@ public class NotificationService {
 
     @Transactional(readOnly = true)
     public Page<NotificationDto> inbox(Long idActeur, Pageable pageable) {
-        return repo.inbox(idActeur, pageable).map(NotificationDto::from);
+        // Audience ADMIN : staff uniquement — un client ne doit jamais la voir.
+        return repo.inbox(idActeur, Roles.isStaff(), pageable).map(NotificationDto::from);
     }
 
     @Transactional(readOnly = true)
     public long countNonLues(Long idActeur) {
-        return repo.countNonLues(idActeur);
+        return repo.countNonLues(idActeur, Roles.isStaff());
     }
 
     @Transactional(readOnly = true)
     public List<NotificationDto> parType(Long idActeur, Notification.Type type, Pageable pageable) {
-        return repo.inbox(idActeur, pageable).stream()
+        return repo.inbox(idActeur, Roles.isStaff(), pageable).stream()
                 .filter(n -> n.getType() == type)
                 .map(NotificationDto::from)
                 .toList();
     }
 
+    /**
+     * Marque une notification comme lue — réservé au destinataire (ou audience
+     * visible : TOUS pour tous, ADMIN pour le staff). Toute autre tentative est
+     * refusée (403) : évite qu'un acteur modifie les notifications d'un autre.
+     */
     @Transactional
-    public void marquerLue(Long idNotification) {
-        repo.findById(idNotification).ifPresent(n -> {
-            if (!Boolean.TRUE.equals(n.getLue())) {
-                n.setLue(true);
-                n.setLueLe(LocalDateTime.now());
-                repo.save(n);
-            }
-        });
+    public void marquerLue(Long idNotification, Long idActeur) {
+        Notification n = repo.findById(idNotification).orElse(null);
+        if (n == null) return;   // inexistante : rien à faire, sans révéler son existence
+
+        boolean destinataire = idActeur != null
+                && (idActeur.equals(n.getIdDestinataire())
+                    || idActeur.equals(n.getIdActeurDestinataireUnique()));
+        boolean audienceVisible = n.getAudience() == Notification.Audience.TOUS
+                || (n.getAudience() == Notification.Audience.ADMIN && Roles.isStaff());
+        if (!destinataire && !audienceVisible) {
+            throw new AccessDeniedException("Notification non destinée à cet acteur");
+        }
+
+        if (!Boolean.TRUE.equals(n.getLue())) {
+            n.setLue(true);
+            n.setLueLe(LocalDateTime.now());
+            repo.save(n);
+        }
     }
 
     @Transactional
     public void marquerToutesLues(Long idActeur) {
-        repo.inbox(idActeur, Pageable.ofSize(1000)).getContent().forEach(dto -> {
+        repo.inbox(idActeur, Roles.isStaff(), Pageable.ofSize(1000)).getContent().forEach(dto -> {
             repo.findById(dto.getIdNotification()).ifPresent(n -> {
                 if (!Boolean.TRUE.equals(n.getLue())) {
                     n.setLue(true);

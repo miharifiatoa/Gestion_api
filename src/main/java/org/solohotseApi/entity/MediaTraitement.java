@@ -5,7 +5,10 @@ import lombok.*;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "media_traitement", indexes = @Index(columnList = "statut, creeLe"))
+@Table(name = "media_traitement", indexes = {
+        @Index(columnList = "statut, creeLe"),
+        @Index(columnList = "idMedia, statut")   // finalizeIfDone : count par média
+})
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
 public class MediaTraitement {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -27,4 +30,7 @@ public class MediaTraitement {
     @Builder.Default
     private LocalDateTime creeLe = LocalDateTime.now();
     private LocalDateTime termineLe;
+
+    /** Instant de réservation par un worker : permet de reprendre les RUNNING bloqués (crash). */
+    private LocalDateTime demarreLe;
 }

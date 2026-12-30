@@ -4,9 +4,12 @@ import lombok.RequiredArgsConstructor;
 import org.solohotseApi.dto.ActeurDto;
 import org.solohotseApi.entity.Acteur;
 import org.solohotseApi.entity.ActeurAcces;
+import org.solohotseApi.entity.Personne;
 import org.solohotseApi.entity.RoleActeur;
 import org.solohotseApi.repository.ActeurAccesRepository;
 import org.solohotseApi.repository.ActeurRepository;
+import org.solohotseApi.repository.BeneficiaireRepository;
+import org.solohotseApi.repository.PersonneRepository;
 import org.solohotseApi.repository.RoleActeurRepository;
 import org.solohotseApi.service.AccesService;
 import org.solohotseApi.service.ActeurService;
@@ -30,6 +33,11 @@ public class ActeurServiceImpl implements ActeurService {
     private final PasswordEncoder passwordEncoder;
     private final AccesService accesService;
     private final ActeurAccesRepository acteurAccesRepository;
+    private final BeneficiaireRepository beneficiaireRepository;
+    private final PersonneRepository personneRepository;
+
+    /** Code du rôle d'administration système (voir FirstAdminService). */
+    private static final String ADMIN_SYS_CODE = "ADMIN_SYS";
 
     /* ═══════════ Entités (usage interne) ═══════════ */
 
@@ -96,7 +104,32 @@ public class ActeurServiceImpl implements ActeurService {
 
     @Override
     public void delete(Long id) {
-        acteurRepository.deleteById(id);
+        Acteur a = acteurRepository.findById(id)
+                .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Acteur introuvable"));
+
+        // 1) Dernier admin-sys : jamais supprimable (on perdrait toute administration).
+        boolean admin = a.getRole() != null && ADMIN_SYS_CODE.equalsIgnoreCase(a.getRole().getCode());
+        if (admin && acteurRepository.countByRole_CodeIgnoreCaseAndIdActeurNot(ADMIN_SYS_CODE, id) == 0) {
+            throw new IllegalStateException(
+                    "Impossible de supprimer le dernier admin-sys : créez d'abord un autre admin-sys");
+        }
+
+        // 2) Personne partagée : Acteur.personne est en cascade ALL — supprimer
+        //    l'acteur supprimerait la personne, donc casserait un bénéficiaire de
+        //    terrain (FK id_personne) ou un autre acteur qui la partage. On
+        //    détache la personne de l'acteur, on ne la supprime que si personne
+        //    d'autre ne l'utilise.
+        Personne pers = a.getPersonne();
+        a.setPersonne(null);
+        boolean partagee = pers != null && pers.getIdPersonne() != null
+                && (beneficiaireRepository.findByPersonne_IdPersonne(pers.getIdPersonne()).isPresent()
+                    || acteurRepository.existsByPersonne_IdPersonneAndIdActeurNot(pers.getIdPersonne(), id));
+        if (pers != null && pers.getIdPersonne() != null && !partagee) {
+            personneRepository.delete(pers);   // personne propre à cet acteur
+        }
+
+        acteurRepository.delete(a);
     }
 
     @Override

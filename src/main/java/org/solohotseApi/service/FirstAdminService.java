@@ -24,6 +24,8 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class FirstAdminService {
 
+    private final org.solohotseApi.i18n.Messages messages;
+
     private static final String ADMIN_CODE = "ADMIN_SYS";
     private static final String ADMIN_DESIGNATION = "admin-sys";
 
@@ -43,7 +45,7 @@ public class FirstAdminService {
     public Map<String, Object> initFirstAdmin() {
         if (isInitialized()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Système déjà initialisé - admin-sys existe déjà");
+                    messages.t("erreur.admin.deja.initialise"));
         }
 
         // 1. Rôle admin-sys : réutilise un rôle existant (seed) ou le crée

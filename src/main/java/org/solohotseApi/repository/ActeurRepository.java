@@ -17,6 +17,12 @@ public interface ActeurRepository extends JpaRepository<Acteur, Long>, JpaSpecif
     Optional<Acteur> findByNomUtilisateur(String nomUtilisateur);
     boolean existsByNomUtilisateur(String nomUtilisateur);
 
+    /** Acteurs (autre que celui donné) porteurs du rôle indiqué — protection du dernier admin-sys. */
+    long countByRole_CodeIgnoreCaseAndIdActeurNot(String code, Long idActeur);
+
+    /** La personne est-elle aussi utilisée par un autre acteur ? (Personne partagée) */
+    boolean existsByPersonne_IdPersonneAndIdActeurNot(Long idPersonne, Long idActeur);
+
     @EntityGraph(attributePaths = {"role", "personne"})
     @Query("SELECT a FROM Acteur a WHERE a.idActeur = :id")
     Optional<Acteur> findByIdWithRoleAndPersonne(@Param("id") Long id);

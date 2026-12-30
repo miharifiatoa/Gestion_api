@@ -77,7 +77,35 @@ public class MediaDto {
     // Mapper
     // ═══════════════════════════════════════════════════════════════════
 
+    /**
+     * Mapper complet (interne / staff) : inclut GPS, OCR, clés de stockage et
+     * indicateurs mineur/consentement.
+     */
     public static MediaDto from(Media m) {
+        return from(m, false);
+    }
+
+    /**
+     * Mapper « vue publique » : pour les non-staff (anonyme / client), on strip
+     * les données sensibles — coordonnées GPS, texte OCR, clés d'objet MinIO,
+     * et les indicateurs mineur / consentement.
+     */
+    public static MediaDto from(Media m, boolean publicView) {
+        MediaDto dto = build(m);
+        if (publicView) {
+            dto.setGpsLatitude(null);
+            dto.setGpsLongitude(null);
+            dto.setTexteExtrait(null);
+            dto.setContientMineur(null);
+            dto.setConsentement(null);
+            if (dto.getFichiers() != null) {
+                dto.getFichiers().forEach(f -> f.setCleObjet(null));
+            }
+        }
+        return dto;
+    }
+
+    private static MediaDto build(Media m) {
         return MediaDto.builder()
                 .idMedia(m.getIdMedia())
                 .typeMedia(m.getTypeMedia() != null ? m.getTypeMedia().name() : null)

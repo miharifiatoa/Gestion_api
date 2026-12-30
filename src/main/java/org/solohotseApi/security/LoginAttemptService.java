@@ -49,6 +49,11 @@ public class LoginAttemptService {
         etats.remove(cle);
     }
 
+    /** Efface tous les compteurs (utile pour les tests et le réinitialisation admin). */
+    public void clear() {
+        etats.clear();
+    }
+
     private void purger() {
         if (etats.size() < 10_000) return;
         Instant now = Instant.now();

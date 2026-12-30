@@ -38,6 +38,10 @@ public class Paiement {
     @Column(name = "ref_externe")
     private String refExterne;
 
+    /** transaction_id PayPal : permet le rapprochement serveur (montant reel capture) */
+    @Column(name = "ref_transaction")
+    private String refTransaction;
+
     @Column(name = "idempotency_key", length = 64)
     private String idempotencyKey;
 

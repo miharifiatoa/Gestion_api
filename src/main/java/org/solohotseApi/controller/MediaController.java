@@ -8,6 +8,8 @@ import org.solohotseApi.entity.MediaLien;
 import org.solohotseApi.repository.MediaRepository;
 import org.solohotseApi.security.CurrentActeur;
 import org.solohotseApi.security.Roles;
+import org.solohotseApi.security.Scope;
+import org.solohotseApi.security.ScopeService;
 import org.solohotseApi.service.MediaEditService;
 import org.solohotseApi.service.MediaService;
 import org.springframework.data.domain.Page;
@@ -15,6 +17,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
@@ -25,6 +28,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 @RestController
@@ -36,13 +40,38 @@ public class MediaController {
             Set.of("ALL", "MEDIA_PUBLIER", "MEDIA_VALIDER", "ROLE_ADMIN", "admin-sys", "admin");
 
     private final MediaService mediaService;
+    private final org.solohotseApi.i18n.Messages messages;
     private final MediaEditService mediaEditService;
     private final MediaRepository mediaRepo;
+    private final ScopeService scope;
 
-    public MediaController(MediaService mediaService, MediaEditService mediaEditService, MediaRepository mediaRepo) {
+    public MediaController(MediaService mediaService, MediaEditService mediaEditService,
+                           MediaRepository mediaRepo, ScopeService scope,
+                           org.solohotseApi.i18n.Messages messages) {
         this.mediaService = mediaService;
         this.mediaEditService = mediaEditService;
         this.mediaRepo = mediaRepo;
+        this.scope = scope;
+        this.messages = messages;
+    }
+
+    /** Staff non global : peut-il lire ce média ? (modération, auteur, public ou périmètre via les liens) */
+    private boolean visible(Media m, Long idActeur, Authentication auth) {
+        boolean moderation = auth != null && auth.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority).anyMatch(ADMIN_AUTHORITIES::contains);
+        if (moderation) return true;
+        if (idActeur != null && Objects.equals(m.getIdAuteur(), idActeur)) return true;
+        if (Boolean.TRUE.equals(m.getEstPublic())) return true;
+        Scope s = scope.get();
+        if (s.global()) return true;
+        for (MediaLien l : m.getLiens()) {
+            if (l.getIdProgramme() != null && s.programmes().contains(l.getIdProgramme())) return true;
+            if (l.getIdActivite() != null && s.activites().contains(l.getIdActivite())) return true;
+            if (l.getIdGroupement() != null && s.groupements().contains(l.getIdGroupement())) return true;
+            if (l.getIdLocalisation() != null && s.localisations().contains(l.getIdLocalisation())) return true;
+            if (l.getIdBeneficiaire() != null && s.beneficiaires().contains(l.getIdBeneficiaire())) return true;
+        }
+        return false;
     }
 
     // ── DTOs inline ─────────────────────────────────────────────────────
@@ -68,9 +97,14 @@ public class MediaController {
     // ── 1. Préparation de l'upload ──────────────────────────────────────
 
     @PostMapping("/uploads")
-    public PrepareRes prepare(@RequestBody PrepareReq req) throws Exception {
-        var p = mediaService.prepareUpload(req.filename(), req.mime(), req.taille(), req.titre(), req.description());
-        return new PrepareRes(p.idMedia(), p.objectKey(), p.url(), p.expiresInSeconds());
+    public ResponseEntity<?> prepare(@RequestBody PrepareReq req) throws Exception {
+        try {
+            var p = mediaService.prepareUpload(req.filename(), req.mime(), req.taille(), req.titre(), req.description());
+            return ResponseEntity.ok(new PrepareRes(p.idMedia(), p.objectKey(), p.url(), p.expiresInSeconds()));
+        } catch (IllegalArgumentException e) {
+            // ex. taille déclarée au-delà du plafond app.upload.max-size-mb
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+        }
     }
 
     // ── 2. Confirmation de l'upload (MinIO + Tika, PAS de pipeline) ─────
@@ -81,9 +115,32 @@ public class MediaController {
      * un administrateur doit valider via {@code POST /{id}/valider}.
      */
     @PostMapping("/{id}/confirm")
-    public ResponseEntity<Void> confirm(@PathVariable Long id) throws Exception {
-        mediaService.confirmUpload(id);
-        return ResponseEntity.noContent().build();
+    public ResponseEntity<?> confirm(@PathVariable Long id,
+                                     @AuthenticationPrincipal Long idActeur,
+                                     Authentication auth) throws Exception {
+        Media media = mediaRepo.findById(id).orElse(null);
+        if (media == null || media.getSupprimeLe() != null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", messages.t("erreur.media.introuvable")));
+        }
+        // Seul l'auteur du dépôt ou la modération peut confirmer l'upload :
+        // un contributeur ne peut pas confirmer le média d'un autre.
+        boolean moderation = auth != null && auth.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority).anyMatch(ADMIN_AUTHORITIES::contains);
+        if (!moderation && (idActeur == null || !Objects.equals(media.getIdAuteur(), idActeur))) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("message", messages.t("erreur.media.confirmation.auteur")));
+        }
+        try {
+            mediaService.confirmUpload(id);
+            return ResponseEntity.noContent().build();
+        } catch (SecurityException e) {
+            // Type de fichier non autorisé ou taille hors plafond : refus côté serveur
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("message", e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", e.getMessage()));
+        }
     }
 
     // ── 3. Validation / rejet admin ─────────────────────────────────────
@@ -193,9 +250,17 @@ public class MediaController {
     
     @GetMapping("/{id}")
     @Transactional(readOnly = true)
-    public ResponseEntity<MediaDto> getOne(@PathVariable Long id) {
-        Media media = mediaRepo.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Média introuvable : " + id));
+    public ResponseEntity<?> getOne(@PathVariable Long id,
+                                    @AuthenticationPrincipal Long idActeur,
+                                    Authentication auth) {
+        Media media = mediaRepo.findById(id).orElse(null);
+        if (media == null || media.getSupprimeLe() != null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", messages.t("erreur.media.introuvable")));
+        }
+        if (!visible(media, idActeur, auth)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("message", messages.t("erreur.media.hors.perimetre")));
+        }
         // Force l'initialisation des collections lazy dans la transaction
         media.getFichiers().size();
         media.getLiens().size();
@@ -207,19 +272,55 @@ public class MediaController {
     // ── 7. Liens (many-to-many) ─────────────────────────────────────────
 
     @PostMapping("/{id}/liens")
+    @PreAuthorize("hasAnyAuthority('MEDIA_DEPOSER','MEDIA_WRITE','ALL')")
     public MediaLien lier(@PathVariable Long id, @RequestBody MediaLien lien) {
         return mediaService.createLien(id, lien);
     }
 
+    /**
+     * Liens d'un média. Requiert une authentification (client ou staff) :
+     * la route n'est plus publique. Lecture via DTO pour ne pas exposer
+     * l'entité (et sa relation média) hors transaction.
+     */
     @GetMapping("/{id}/liens")
-    public List<MediaLien> liens(@PathVariable Long id) {
-        return mediaService.getLiens(id);
+    @PreAuthorize("isAuthenticated()")
+    @Transactional(readOnly = true)
+    public List<MediaDto.LienDto> liens(@PathVariable Long id) {
+        return mediaService.getLiens(id).stream()
+                .map(l -> MediaDto.LienDto.builder()
+                        .idLien(l.getIdLien())
+                        .idProgramme(l.getIdProgramme())
+                        .idActivite(l.getIdActivite())
+                        .idGroupement(l.getIdGroupement())
+                        .idLocalisation(l.getIdLocalisation())
+                        .idBeneficiaire(l.getIdBeneficiaire())
+                        .idValeur(l.getIdValeur())
+                        .idAttribut(l.getIdAttribut())
+                        .role(l.getRole())
+                        .legende(l.getLegende())
+                        .ordre(l.getOrdre())
+                        .build())
+                .toList();
     }
 
     // ── 8. Suppression logique ──────────────────────────────────────────
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> supprimer(@PathVariable Long id) throws Exception {
+    public ResponseEntity<?> supprimer(@PathVariable Long id,
+                                       @AuthenticationPrincipal Long idActeur,
+                                       Authentication auth) throws Exception {
+        Media media = mediaRepo.findById(id).orElse(null);
+        if (media == null || media.getSupprimeLe() != null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", messages.t("erreur.media.introuvable")));
+        }
+        // Symétrique de MediaEditService.modifier : un contributeur ne supprime
+        // que ses propres médias ; la modération (ADMIN_AUTHORITIES) supprime tout.
+        boolean moderation = auth != null && auth.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority).anyMatch(ADMIN_AUTHORITIES::contains);
+        if (!moderation && (idActeur == null || !Objects.equals(media.getIdAuteur(), idActeur))) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("message", messages.t("erreur.media.suppression.autres")));
+        }
         mediaService.deleteMedia(id);
         return ResponseEntity.noContent().build();
     }

@@ -68,9 +68,19 @@ public class ActeurController {
     @DeleteMapping("/{id}")
     @Operation(summary = "Supprimer un acteur")
     @PreAuthorize("hasAnyAuthority('ACTEUR_WRITE','ALL')")
-    public ResponseEntity<Void> delete(@PathVariable Long id) {
-        service.delete(id);
-        return ResponseEntity.noContent().build();
+    public ResponseEntity<?> delete(@PathVariable Long id) {
+        try {
+            service.delete(id);
+            return ResponseEntity.noContent().build();
+        } catch (org.springframework.web.server.ResponseStatusException e) {
+            return ResponseEntity.status(e.getStatusCode())
+                    .body(Map.of("message", e.getReason() != null ? e.getReason() : "Acteur introuvable"));
+        } catch (IllegalStateException e) {
+            // ex. dernier admin-sys
+            return org.springframework.http.ResponseEntity
+                    .status(org.springframework.http.HttpStatus.CONFLICT)
+                    .body(Map.of("message", e.getMessage()));
+        }
     }
 
     @PostMapping("/login")

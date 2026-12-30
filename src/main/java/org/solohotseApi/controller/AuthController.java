@@ -17,6 +17,7 @@ import org.solohotseApi.repository.RoleActeurRepository;   // ⬅️ NOUVEAU
 import org.solohotseApi.security.AuthResponseFactory;
 import org.solohotseApi.service.AccesService;
 import org.solohotseApi.service.FirstAdminService;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -24,6 +25,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
+import jakarta.servlet.http.HttpServletRequest;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
@@ -48,6 +50,38 @@ public class AuthController {
     private final ApplicationEventPublisher events;
     private final SecureRandom secureRandom = new SecureRandom();
     private final AccesService accesService;
+    private final org.solohotseApi.security.LoginAttemptService loginAttempts;
+
+    @Value("${app.login.max-attempts:5}")
+    private int loginMaxAttempts;
+
+    /** Limite de demandes de reset password par acteur et par heure (anti brute-force). */
+    @Value("${app.reset.max-requests-per-hour:3}")
+    private int resetMaxRequests;
+
+    /**
+     * Secret d'environnement requis pour initier le premier admin-sys
+     * (POST /api/auth/init) et pour le bootstrap implicite admin/admin lors
+     * du login sur une base vide. Sans lui, le bootstrap est refusé (403).
+     */
+    @Value("${app.bootstrap.secret:}")
+    private String bootstrapSecret;
+
+    /** Vérifie que la requête porte le bon secret de bootstrap. */
+    private boolean secretBootstrapValide(HttpServletRequest req) {
+        if (bootstrapSecret == null || bootstrapSecret.isBlank()) {
+            return false;
+        }
+        String fourni = req.getHeader("X-Bootstrap-Secret");
+        return fourni != null && constantTimeEquals(fourni, bootstrapSecret);
+    }
+
+    private static boolean constantTimeEquals(String a, String b) {
+        if (a == null || b == null) return false;
+        return java.security.MessageDigest.isEqual(
+                a.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                b.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
 
     /* ═══════════ HELPERS ═══════════ */
 
@@ -134,9 +168,13 @@ public class AuthController {
         ));
     }
 
-    @Operation(summary = "Créer le premier admin-sys (si base vide)")
+    @Operation(summary = "Créer le premier admin-sys (si base vide) - nécessite le secret de bootstrap")
     @PostMapping("/init")
-    public ResponseEntity<?> init() {
+    public ResponseEntity<?> init(HttpServletRequest req) {
+        if (!secretBootstrapValide(req)) {
+            return ResponseEntity.status(403)
+                    .body(Map.of("message", "Bootstrap refusé : secret de bootstrap invalide ou absent"));
+        }
         try {
             return ResponseEntity.ok(firstAdminService.initFirstAdmin());
         } catch (RuntimeException e) {
@@ -146,22 +184,33 @@ public class AuthController {
 
     /* ═══════════ LOGIN ═══════════ */
 
-    @Operation(summary = "Connexion - admin/admin crée le système si vide")
+    @Operation(summary = "Connexion - admin/admin crée le système si vide (nécessite le secret de bootstrap)")
     @PostMapping("/login")
     @Transactional(readOnly = true)
-    public ResponseEntity<?> login(@RequestBody LoginRequest req) {
+    public ResponseEntity<?> login(@RequestBody LoginRequest req, HttpServletRequest httpReq) {
         if (req.nomUtilisateur() == null || req.motDePasse() == null) {
             return ResponseEntity.badRequest()
                     .body(Map.of("message", "nomUtilisateur et motDePasse requis"));
         }
 
+        // Bootstrap implicite sur base vide : protégé par le secret d'environnement.
         if (!firstAdminService.isInitialized()
                 && "admin".equals(req.nomUtilisateur())
                 && "admin".equals(req.motDePasse())) {
+            if (!secretBootstrapValide(httpReq)) {
+                return ResponseEntity.status(403)
+                        .body(Map.of("message", "Bootstrap refusé : secret de bootstrap invalide ou absent"));
+            }
             return ResponseEntity.ok(firstAdminService.initFirstAdmin());
         }
 
         Acteur acteur = acteurRepository.findByNomUtilisateur(req.nomUtilisateur()).orElse(null);
+
+        // Anti brute-force : le compte est verrouillé après trop d'échecs.
+        String cle = req.nomUtilisateur();
+        if (loginAttempts.estVerrouille(cle)) {
+            return ResponseEntity.status(423).body(Map.of("message", "Compte temporairement verrouillé"));
+        }
 
         boolean ok = acteur != null
                 && Boolean.TRUE.equals(acteur.getActif())
@@ -170,8 +219,14 @@ public class AuthController {
 
         if (!ok) {
             log.debug("Login échoué pour '{}'", req.nomUtilisateur());
+            boolean verrouille = loginAttempts.echec(cle, loginMaxAttempts);
+            if (verrouille) {
+                return ResponseEntity.status(423).body(Map.of("message", "Compte temporairement verrouillé"));
+            }
             return ResponseEntity.status(401).body(Map.of("message", "Identifiants invalides"));
         }
+
+        loginAttempts.succes(cle);
 
         boolean isFirstLogin = "admin".equals(acteur.getNomUtilisateur())
                 && passwordEncoder.matches("admin", acteur.getMotDePasse());
@@ -225,16 +280,36 @@ public class AuthController {
 
     @Operation(summary = "Inscription - nécessite système initialisé")
     @PostMapping("/register")
-    public ResponseEntity<?> register(@RequestBody Acteur acteur) {
+    public ResponseEntity<?> register(@RequestBody RegisterRequest req) {
         if (!firstAdminService.isInitialized()) {
             return ResponseEntity.status(403)
                     .body(Map.of("message", "Système non initialisé - appelez /api/auth/init d'abord"));
         }
-        if (acteurRepository.existsByNomUtilisateur(acteur.getNomUtilisateur())) {
+        if (req.nomUtilisateur() == null || req.nomUtilisateur().isBlank()) {
+            return ResponseEntity.badRequest().body(Map.of("message", "nomUtilisateur requis"));
+        }
+        if (req.motDePasse() == null || req.motDePasse().length() < 8) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Mot de passe trop court (8 caractères min.)"));
+        }
+        if (acteurRepository.existsByNomUtilisateur(req.nomUtilisateur())) {
             return ResponseEntity.status(409).body(Map.of("message", "Nom d'utilisateur déjà pris"));
         }
-        acteur.setIdActeur(null);
-        acteur.setMotDePasse(passwordEncoder.encode(acteur.getMotDePasse()));
+
+        // Construction explicite d'un acteur : aucun champ sensible (idActeur, actif,
+        // role, permissions...) n'est pris directement du corps de requête (protection
+        // contre l'assignation massive).
+        RoleActeur role = roleRepo.findById(req.idRoleActeur())
+                .orElseThrow(() -> new RuntimeException("Rôle invalide"));
+        Acteur acteur = new Acteur();
+        acteur.setNomUtilisateur(req.nomUtilisateur());
+        acteur.setMotDePasse(passwordEncoder.encode(req.motDePasse()));
+        acteur.setActif(true);
+        acteur.setRole(role);
+        if (req.idPersonne() != null) {
+            org.solohotseApi.entity.Personne p = new org.solohotseApi.entity.Personne();
+            p.setIdPersonne(req.idPersonne());
+            acteur.setPersonne(p);
+        }
         return ResponseEntity.ok(acteurRepository.save(acteur));
     }
 
@@ -242,10 +317,23 @@ public class AuthController {
 
     @Operation(summary = "Demander un lien de réinitialisation")
     @PostMapping("/forgot-password")
+    @Transactional
     public ResponseEntity<?> forgotPassword(@RequestBody ForgotPasswordRequest req) {
         acteurRepository.findByPersonneEmail(req.email())
                 .filter(a -> Boolean.TRUE.equals(a.getActif()) && !estClient(a))
                 .ifPresent(a -> {
+                    // Limitation anti-brute-force : trop de demandes récentes valides → refus.
+                    long recents = tokenRepository.countByActeur_IdActeurAndUsedFalseAndExpiryDateAfter(
+                            a.getIdActeur(), LocalDateTime.now().minusHours(1));
+                    if (recents >= resetMaxRequests) {
+                        log.warn("Demande reset password ignorée (trop de demandes) pour acteur #{}", a.getIdActeur());
+                        return;
+                    }
+
+                    // Les anciens liens deviennent inutilisables : seul le plus
+                    // récent reste valable.
+                    tokenRepository.invaliderTousNonUtilises(a.getIdActeur());
+
                     byte[] b = new byte[32];
                     secureRandom.nextBytes(b);
                     String raw = Base64.getUrlEncoder().withoutPadding().encodeToString(b);
@@ -269,6 +357,7 @@ public class AuthController {
 
     @Operation(summary = "Réinitialiser le mot de passe")
     @PostMapping("/reset-password")
+    @Transactional
     public ResponseEntity<?> resetPassword(@RequestBody ResetPasswordRequest req) {
         if (req.token() == null || req.token().isBlank()) {
             return ResponseEntity.badRequest().body(Map.of("message", "Token requis"));
@@ -293,8 +382,9 @@ public class AuthController {
         acteur.setMotDePasse(passwordEncoder.encode(req.nouveauMotDePasse()));
         acteurRepository.save(acteur);
 
-        reset.setUsed(true);
-        tokenRepository.save(reset);
+        // Invalide le token utilisé ET tout autre lien encore valable de cet
+        // acteur : une fois le mot de passe changé, aucun ancien lien ne marche.
+        tokenRepository.invaliderTousNonUtilises(acteur.getIdActeur());
 
         log.info("Mot de passe réinitialisé pour acteur #{}", acteur.getIdActeur());
 
