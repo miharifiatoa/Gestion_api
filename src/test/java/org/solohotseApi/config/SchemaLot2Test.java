@@ -53,7 +53,7 @@ class SchemaLot2Test {
 
     @Test
     void panier_uniciteParActeur() {
-        Table t = Panier.getAnnotation(Table.class);
+        Table t = Panier.class.getAnnotation(Table.class);
         assertThat(Arrays.stream(t.uniqueConstraints())
                 .anyMatch(u -> Arrays.asList(u.columnNames()).contains("id_acteur"))).isTrue();
     }
