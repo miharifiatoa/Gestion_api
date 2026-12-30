@@ -46,6 +46,17 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("message", "Accès refusé"));
     }
 
+    // 2ter. ResponseStatusException : le statut VOULU par le code (404, 409, 422,
+    // 429, 502…) doit arriver au client — sans ce handler, le catch-all
+    // Exception.class renvoyait un 500 générique qui masquait la cause.
+    @ExceptionHandler(org.springframework.web.server.ResponseStatusException.class)
+    public ResponseEntity<?> handleResponseStatus(org.springframework.web.server.ResponseStatusException ex) {
+        String message = ex.getReason() != null && !ex.getReason().isBlank()
+                ? ex.getReason()
+                : "Requête refusée";
+        return ResponseEntity.status(ex.getStatusCode()).body(Map.of("message", message));
+    }
+
     // 3. Pour tout le reste : 500 générique (les détails restent côté serveur)
     @ExceptionHandler(Exception.class)
     public ResponseEntity<?> handleGlobal(Exception ex) {

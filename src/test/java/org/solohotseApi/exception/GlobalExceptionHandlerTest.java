@@ -39,6 +39,36 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void responseStatusException_conserveLeStatutVouluEtLeMotif() {
+        // Sans ce handler, le catch-all Exception.class renvoyait un 500 qui
+        // masquait le statut voulu (404/409/422/429/502…).
+        org.springframework.web.server.ResponseStatusException ex =
+                new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.TOO_MANY_REQUESTS,
+                        "Quota de téléchargements atteint (60 par heure). Réessayez plus tard.");
+        ResponseEntity<?> resp = handler.handleResponseStatus(ex);
+
+        assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> body = (Map<String, Object>) resp.getBody();
+        assertThat(body.get("message"))
+                .isEqualTo("Quota de téléchargements atteint (60 par heure). Réessayez plus tard.");
+    }
+
+    @Test
+    void responseStatusException_sansMotif_messageGenerique() {
+        org.springframework.web.server.ResponseStatusException ex =
+                new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.NOT_FOUND);
+        ResponseEntity<?> resp = handler.handleResponseStatus(ex);
+
+        assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> body = (Map<String, Object>) resp.getBody();
+        assertThat(body.get("message")).isEqualTo("Requête refusée");
+    }
+
+    @Test
     void accesRefuse_repond403SansDetailTechnique() {
         // Un garde-fou de périmètre (scope.require*) ne doit PAS tomber dans le 500 générique
         org.springframework.security.access.AccessDeniedException ex =
