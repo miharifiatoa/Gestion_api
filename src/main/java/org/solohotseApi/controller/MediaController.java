@@ -46,11 +46,13 @@ public class MediaController {
     private final ScopeService scope;
 
     public MediaController(MediaService mediaService, MediaEditService mediaEditService,
-                           MediaRepository mediaRepo, ScopeService scope) {
+                           MediaRepository mediaRepo, ScopeService scope,
+                           org.solohotseApi.i18n.Messages messages) {
         this.mediaService = mediaService;
         this.mediaEditService = mediaEditService;
         this.mediaRepo = mediaRepo;
         this.scope = scope;
+        this.messages = messages;
     }
 
     /** Staff non global : peut-il lire ce média ? (modération, auteur, public ou périmètre via les liens) */
