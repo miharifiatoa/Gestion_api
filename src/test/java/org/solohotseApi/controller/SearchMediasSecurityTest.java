@@ -1,9 +1,11 @@
 package org.solohotseApi.controller;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.solohotseApi.BaseWebSecurityTest;
 import org.solohotseApi.dto.media.MediaDto;
 import org.solohotseApi.entity.Media;
+import org.solohotseApi.entity.RoleActeur;
 import org.solohotseApi.repository.*;
 import org.solohotseApi.security.ScopeService;
 import org.solohotseApi.service.MediaSearchService;
@@ -16,6 +18,8 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -42,6 +46,21 @@ class SearchMediasSecurityTest extends BaseWebSecurityTest {
     @MockBean private BeneficiaireRepository beneficiaireRepo;
     @MockBean private MediaSearchService mediaSearchService;
     @MockBean private ScopeService scopeService;
+
+    @BeforeEach
+    void stubStaffActor() {
+        // Le filtre JWT recharge l'acteur en base : un token staff doit résoudre
+        // vers un acteur actif avec le rôle STAFF (permissions ALL).
+        RoleActeur role = new RoleActeur();
+        role.setCode("STAFF");
+        role.setDesignationRole("Staff");
+        role.setPermissions(Set.of(RoleActeur.Permission.ALL));
+        org.solohotseApi.entity.Acteur staff = new org.solohotseApi.entity.Acteur();
+        staff.setIdActeur(1L);
+        staff.setActif(true);
+        staff.setRole(role);
+        when(acteurRepository.findByIdWithRoleAndPersonne(1L)).thenReturn(Optional.of(staff));
+    }
 
     private Page<MediaDto> pageVide() {
         return new PageImpl<>(List.of());
