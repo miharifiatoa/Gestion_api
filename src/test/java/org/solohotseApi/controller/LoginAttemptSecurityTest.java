@@ -19,6 +19,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -52,6 +53,8 @@ class LoginAttemptSecurityTest extends BaseWebSecurityTest {
     @BeforeEach
     void resetCompteurs() {
         loginAttempts.clear();
+        // buildPerimetreBrut itère sur les accès : un mock vide évite un NPE.
+        when(acteurAccesRepository.findByActeurIdActeur(any())).thenReturn(List.of());
     }
 
     private Acteur acteurActifNonClient() {
