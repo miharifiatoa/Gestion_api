@@ -23,7 +23,7 @@ jobs:
           summary=$(grep -E 'Tests run:|BUILD (SUCCESS|FAILURE)' mvn-verify.log | tail -60)
           echo "::notice title=MVN_SUMMARY::exit=${status}%0A${summary}"
           if [ "$status" -ne 0 ]; then
-            errors=$(grep -nE 'FAILURE|Caused by|Expected|but was|Status expected|NullPointer|\.java:[0-9]+|No qualifying bean' mvn-verify.log | tail -60)
+            errors=$(tail -250 mvn-verify.log)
             echo "::error title=MVN_ERRORS::${errors}"
           fi
           exit "$status"
