@@ -66,9 +66,11 @@ class TelechargementQuotaServiceTest {
 
         // Simule un téléchargement vieux de 2 h : sorti de la fenêtre d'une heure
         @SuppressWarnings("unchecked")
-        Deque<Instant> file = (Deque<Instant>) ReflectionTestUtils.getField(s, "hits");
-        file.get(1L).clear();
-        file.get(1L).addLast(Instant.now().minus(java.time.Duration.ofHours(2)));
+        java.util.Map<Long, Deque<Instant>> hits =
+                (java.util.Map<Long, Deque<Instant>>) ReflectionTestUtils.getField(s, "hits");
+        Deque<Instant> file = hits.get(1L);
+        file.clear();
+        file.addLast(Instant.now().minus(java.time.Duration.ofHours(2)));
 
         assertThatCode(() -> s.verifierEtReserver(1L)).doesNotThrowAnyException();
     }
