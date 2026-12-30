@@ -39,6 +39,21 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void accesRefuse_repond403SansDetailTechnique() {
+        // Un garde-fou de périmètre (scope.require*) ne doit PAS tomber dans le 500 générique
+        org.springframework.security.access.AccessDeniedException ex =
+                new org.springframework.security.access.AccessDeniedException(
+                        "Bénéficiaire hors de votre périmètre (id 42)");
+        ResponseEntity<?> resp = handler.handleAccessDenied(ex);
+
+        assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> body = (Map<String, Object>) resp.getBody();
+        assertThat(body.get("message")).isEqualTo("Accès refusé");
+        assertThat(String.valueOf(body.get("message"))).doesNotContain("42").doesNotContain("périmètre");
+    }
+
+    @Test
     void debugAdvice_neRevelePasLaCauseJackson() {
         DebugAdvice advice = new DebugAdvice();
         // Constructore simple : message + request

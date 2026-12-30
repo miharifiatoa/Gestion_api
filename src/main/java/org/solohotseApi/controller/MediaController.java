@@ -8,6 +8,8 @@ import org.solohotseApi.entity.MediaLien;
 import org.solohotseApi.repository.MediaRepository;
 import org.solohotseApi.security.CurrentActeur;
 import org.solohotseApi.security.Roles;
+import org.solohotseApi.security.Scope;
+import org.solohotseApi.security.ScopeService;
 import org.solohotseApi.service.MediaEditService;
 import org.solohotseApi.service.MediaService;
 import org.springframework.data.domain.Page;
@@ -15,6 +17,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
@@ -25,6 +28,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 @RestController
@@ -38,11 +42,33 @@ public class MediaController {
     private final MediaService mediaService;
     private final MediaEditService mediaEditService;
     private final MediaRepository mediaRepo;
+    private final ScopeService scope;
 
-    public MediaController(MediaService mediaService, MediaEditService mediaEditService, MediaRepository mediaRepo) {
+    public MediaController(MediaService mediaService, MediaEditService mediaEditService,
+                           MediaRepository mediaRepo, ScopeService scope) {
         this.mediaService = mediaService;
         this.mediaEditService = mediaEditService;
         this.mediaRepo = mediaRepo;
+        this.scope = scope;
+    }
+
+    /** Staff non global : peut-il lire ce média ? (modération, auteur, public ou périmètre via les liens) */
+    private boolean visible(Media m, Long idActeur, Authentication auth) {
+        boolean moderation = auth != null && auth.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority).anyMatch(ADMIN_AUTHORITIES::contains);
+        if (moderation) return true;
+        if (idActeur != null && Objects.equals(m.getIdAuteur(), idActeur)) return true;
+        if (Boolean.TRUE.equals(m.getEstPublic())) return true;
+        Scope s = scope.get();
+        if (s.global()) return true;
+        for (MediaLien l : m.getLiens()) {
+            if (l.getIdProgramme() != null && s.programmes().contains(l.getIdProgramme())) return true;
+            if (l.getIdActivite() != null && s.activites().contains(l.getIdActivite())) return true;
+            if (l.getIdGroupement() != null && s.groupements().contains(l.getIdGroupement())) return true;
+            if (l.getIdLocalisation() != null && s.localisations().contains(l.getIdLocalisation())) return true;
+            if (l.getIdBeneficiaire() != null && s.beneficiaires().contains(l.getIdBeneficiaire())) return true;
+        }
+        return false;
     }
 
     // ── DTOs inline ─────────────────────────────────────────────────────
@@ -81,9 +107,18 @@ public class MediaController {
      * un administrateur doit valider via {@code POST /{id}/valider}.
      */
     @PostMapping("/{id}/confirm")
-    public ResponseEntity<Void> confirm(@PathVariable Long id) throws Exception {
-        mediaService.confirmUpload(id);
-        return ResponseEntity.noContent().build();
+    public ResponseEntity<?> confirm(@PathVariable Long id) throws Exception {
+        try {
+            mediaService.confirmUpload(id);
+            return ResponseEntity.noContent().build();
+        } catch (SecurityException e) {
+            // Type de fichier non autorisé (Tika) : refus technique côté serveur
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("message", e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", e.getMessage()));
+        }
     }
 
     // ── 3. Validation / rejet admin ─────────────────────────────────────
@@ -193,9 +228,17 @@ public class MediaController {
     
     @GetMapping("/{id}")
     @Transactional(readOnly = true)
-    public ResponseEntity<MediaDto> getOne(@PathVariable Long id) {
-        Media media = mediaRepo.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Média introuvable : " + id));
+    public ResponseEntity<?> getOne(@PathVariable Long id,
+                                    @AuthenticationPrincipal Long idActeur,
+                                    Authentication auth) {
+        Media media = mediaRepo.findById(id).orElse(null);
+        if (media == null || media.getSupprimeLe() != null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", "Média introuvable"));
+        }
+        if (!visible(media, idActeur, auth)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("message", "Média hors de votre périmètre"));
+        }
         // Force l'initialisation des collections lazy dans la transaction
         media.getFichiers().size();
         media.getLiens().size();
@@ -241,7 +284,21 @@ public class MediaController {
     // ── 8. Suppression logique ──────────────────────────────────────────
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> supprimer(@PathVariable Long id) throws Exception {
+    public ResponseEntity<?> supprimer(@PathVariable Long id,
+                                       @AuthenticationPrincipal Long idActeur,
+                                       Authentication auth) throws Exception {
+        Media media = mediaRepo.findById(id).orElse(null);
+        if (media == null || media.getSupprimeLe() != null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", "Média introuvable"));
+        }
+        // Symétrique de MediaEditService.modifier : un contributeur ne supprime
+        // que ses propres médias ; la modération (ADMIN_AUTHORITIES) supprime tout.
+        boolean moderation = auth != null && auth.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority).anyMatch(ADMIN_AUTHORITIES::contains);
+        if (!moderation && (idActeur == null || !Objects.equals(media.getIdAuteur(), idActeur))) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("message", "Vous ne pouvez supprimer que vos propres médias"));
+        }
         mediaService.deleteMedia(id);
         return ResponseEntity.noContent().build();
     }

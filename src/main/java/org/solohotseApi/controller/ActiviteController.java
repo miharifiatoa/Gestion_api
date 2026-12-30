@@ -38,6 +38,7 @@ public class ActiviteController {
     @Operation(summary = "Créer une Activite (au moins un groupement)")
     @Transactional
     public ResponseEntity<?> addActivite(@PathVariable Long idProgramme, @RequestBody Activite body) {
+        scope.requireProgramme(idProgramme);
         Programme programme = programmeRepository.findById(idProgramme)
                 .orElseThrow(() -> new EntityNotFoundException("Programme non trouvé id: " + idProgramme));
 
@@ -62,6 +63,7 @@ public class ActiviteController {
     @Operation(summary = "Modifier une Activite (et ses groupements)")
     @Transactional
     public ResponseEntity<?> update(@PathVariable Long id, @RequestBody Activite body) {
+        scope.requireActivite(id);
         Activite a = activiteRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Activite non trouvée id: " + id));
 
@@ -101,6 +103,7 @@ public class ActiviteController {
     @GetMapping("/activites/{id}")
     @Operation(summary = "Obtenir un Activite par ID")
     public ResponseEntity<Activite> getById(@PathVariable Long id) {
+        scope.requireActivite(id);
         return ResponseEntity.ok(service.getById(id));
     }
 
@@ -108,6 +111,7 @@ public class ActiviteController {
     @DeleteMapping("/activites/{id}")
     @Operation(summary = "Supprimer un Activite")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
+        scope.requireActivite(id);
         service.delete(id);
         return ResponseEntity.noContent().build();
     }

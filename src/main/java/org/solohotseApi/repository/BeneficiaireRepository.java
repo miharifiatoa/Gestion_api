@@ -13,6 +13,14 @@ import java.util.Optional;
 
 @Repository
 public interface BeneficiaireRepository extends JpaRepository<Beneficiaire, Long>, JpaSpecificationExecutor<Beneficiaire> {
+
+    /** Bénéficiaire rattaché à une personne (relation 1-1), pour les garde-fous de périmètre. */
+    Optional<Beneficiaire> findByPersonne_IdPersonne(Long idPersonne);
+
+    /** Paires [idPersonne, idBeneficiaire] pour filtrer les personnes par périmètre sans charger les entités. */
+    @Query("select b.personne.idPersonne, b.idBeneficiaire from Beneficiaire b where b.personne.idPersonne in :ids")
+    List<Object[]> findPersonneIdBeneficiaireIdPairs(@Param("ids") Collection<Long> ids);
+
     @Query("""
     select b from Beneficiaire b
     join fetch b.groupement g

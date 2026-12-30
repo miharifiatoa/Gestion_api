@@ -37,6 +37,15 @@ public class GlobalExceptionHandler {
         ));
     }
 
+    // 2bis. Accès refusé (garde-fous de périmètre scope.require* / @PreAuthorize)
+    // → 403 cohérent avec le refus au niveau du filtre HTTP. Sans ce handler,
+    // l'Exception.class générique transformerait le refus en 500.
+    @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
+    public ResponseEntity<?> handleAccessDenied(org.springframework.security.access.AccessDeniedException ex) {
+        log.debug("Accès refusé : {}", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("message", "Accès refusé"));
+    }
+
     // 3. Pour tout le reste : 500 générique (les détails restent côté serveur)
     @ExceptionHandler(Exception.class)
     public ResponseEntity<?> handleGlobal(Exception ex) {
