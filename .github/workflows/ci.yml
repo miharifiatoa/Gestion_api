@@ -70,6 +70,9 @@ jobs:
             # on joint les lignes avec '|' pour livrer le détail complet.
             errors=$(grep -E '\[ERROR\]' mvn-verify.log | tail -30 | tr '\n' '|')
             echo "::error title=MVN_ERRORS::${errors}"
+            # Diff réel des assertions en échec (les artefacts ne sont pas téléchargeables ici)
+            fails=$(grep -hA 7 '<<< FAILURE!' target/surefire-reports/*.txt 2>/dev/null | head -60 | tr '\n' '|')
+            echo "::notice title=TEST_FAILS::${fails:-aucun}"
           fi
           exit "$status"
       - name: Upload log
