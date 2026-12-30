@@ -11,11 +11,11 @@ import org.solohotseApi.repository.ActiviteRepository;
 import org.solohotseApi.repository.AttributDefinitionRepository;
 import org.solohotseApi.repository.GroupementRepository;
 import org.solohotseApi.repository.ProgrammeRepository;
-import org.solohotseApi.security.Scope;
 import org.solohotseApi.security.ScopeService;
 import org.solohotseApi.service.ActiviteService;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 import java.util.List;
@@ -24,6 +24,7 @@ import java.util.Set;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -31,9 +32,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Garde-fous de périmètre de {@code ActiviteController} : un staff non global
- * ne peut lire / créer / modifier / supprimer que les activités de son périmètre
- * (et créer uniquement sous un programme de son périmètre).
+ * Garde-fous de périmètre de {@code ActiviteController} : le contrôleur délègue
+ * à {@code ScopeService.require*} — hors périmètre, ce garde-fou lève
+ * {@code AccessDeniedException} et la requête doit renvoyer 403 sans toucher
+ * aux données. Dans le périmètre, la requête se déroule normalement.
  */
 @WebMvcTest(controllers = ActiviteController.class)
 class ActivitePerimetreSecurityTest extends BaseWebSecurityTest {
@@ -58,15 +60,15 @@ class ActivitePerimetreSecurityTest extends BaseWebSecurityTest {
         when(acteurRepository.findByIdWithRoleAndPersonne(1L)).thenReturn(Optional.of(staff));
     }
 
-    /** Périmètre : programme 5, activité 7. */
-    private void perimetre() {
-        when(scope.get()).thenReturn(new Scope(false,
-                Set.of(5L), Set.of(7L), Set.of(), Set.of(), Set.of(), Set.of(), Set.of()));
+    /** Simule le garde-fou réel : l'activité id est hors du périmètre du staff. */
+    private void activiteHorsPerimetre(Long id) {
+        doThrow(new AccessDeniedException("Activité hors de votre périmètre (id " + id + ")"))
+                .when(scope).requireActivite(id);
     }
 
     @Test
     void getByIdDansLePerimetre_repond200() throws Exception {
-        perimetre();
+        // requireActivite(7) : le mock ne lève pas => activité du périmètre
         Activite a = new Activite();
         a.setIdActivite(7L);
         a.setNomActivite("Activite autorisee");
@@ -80,7 +82,7 @@ class ActivitePerimetreSecurityTest extends BaseWebSecurityTest {
 
     @Test
     void getByIdHorsPerimetre_repond403EtNInterrogePasLeService() throws Exception {
-        perimetre();
+        activiteHorsPerimetre(9L);
 
         mockMvc.perform(MockMvcRequestBuilders.get("/api/activites/9")
                         .header("Authorization", bearerStaff()))
@@ -92,7 +94,7 @@ class ActivitePerimetreSecurityTest extends BaseWebSecurityTest {
 
     @Test
     void deleteHorsPerimetre_repond403() throws Exception {
-        perimetre();
+        activiteHorsPerimetre(9L);
 
         mockMvc.perform(MockMvcRequestBuilders.delete("/api/activites/9")
                         .header("Authorization", bearerStaff()))
@@ -103,8 +105,6 @@ class ActivitePerimetreSecurityTest extends BaseWebSecurityTest {
 
     @Test
     void deleteDansLePerimetre_repond204() throws Exception {
-        perimetre();
-
         mockMvc.perform(MockMvcRequestBuilders.delete("/api/activites/7")
                         .header("Authorization", bearerStaff()))
                 .andExpect(status().isNoContent());
@@ -114,7 +114,7 @@ class ActivitePerimetreSecurityTest extends BaseWebSecurityTest {
 
     @Test
     void updateHorsPerimetre_repond403() throws Exception {
-        perimetre();
+        activiteHorsPerimetre(9L);
 
         mockMvc.perform(MockMvcRequestBuilders.put("/api/activites/9")
                         .header("Authorization", bearerStaff())
@@ -127,7 +127,6 @@ class ActivitePerimetreSecurityTest extends BaseWebSecurityTest {
 
     @Test
     void updateDansLePerimetre_repond200() throws Exception {
-        perimetre();
         Activite existante = new Activite();
         existante.setIdActivite(7L);
         existante.setNomActivite("Ancien nom");
@@ -144,7 +143,8 @@ class ActivitePerimetreSecurityTest extends BaseWebSecurityTest {
 
     @Test
     void addActiviteSousProgrammeHorsPerimetre_repond403() throws Exception {
-        perimetre();
+        doThrow(new AccessDeniedException("Programme hors de votre périmètre (id 9)"))
+                .when(scope).requireProgramme(9L);
 
         mockMvc.perform(MockMvcRequestBuilders.post("/api/programmes/9/activites")
                         .header("Authorization", bearerStaff())
@@ -157,7 +157,6 @@ class ActivitePerimetreSecurityTest extends BaseWebSecurityTest {
 
     @Test
     void addActiviteSousProgrammeDuPerimetre_repond201() throws Exception {
-        perimetre();
         Programme p = new Programme();
         p.setIdProgramme(5L);
         when(programmeRepository.findById(5L)).thenReturn(Optional.of(p));
@@ -181,7 +180,6 @@ class ActivitePerimetreSecurityTest extends BaseWebSecurityTest {
 
     @Test
     void getAll_estFiltreParLePerimetre() throws Exception {
-        perimetre();
         Activite a7 = new Activite();
         a7.setIdActivite(7L);
         Activite a9 = new Activite();
@@ -201,8 +199,8 @@ class ActivitePerimetreSecurityTest extends BaseWebSecurityTest {
     }
 
     @Test
-    void staffGlobal_voitLesActivitesHorsDeSonAncienPerimetre() throws Exception {
-        when(scope.get()).thenReturn(Scope.all());
+    void getById_passeLeGardePourLeStaffSansRestriction() throws Exception {
+        // Staff global : le vrai ScopeService.requireActivite ne lève jamais
         Activite a = new Activite();
         a.setIdActivite(99L);
         a.setNomActivite("Autre region");

@@ -104,7 +104,10 @@ class MediaServiceConfirmUploadTest {
         StatObjectResponse stat = mock(StatObjectResponse.class);
         when(stat.size()).thenReturn(12345L);
         when(minio.statObject(any(StatObjectArgs.class))).thenReturn(stat);
-        when(minio.getObject(any(GetObjectArgs.class))).thenReturn(flux(JPEG));
+        // NB : le flux est créé HORS du when() — stubber un mock pendant un
+        // stubbing en cours lève UnfinishedStubbingException
+        GetObjectResponse jpeg = flux(JPEG);
+        when(minio.getObject(any(GetObjectArgs.class))).thenReturn(jpeg);
 
         service.confirmUpload(1L);
 
@@ -127,7 +130,8 @@ class MediaServiceConfirmUploadTest {
         StatObjectResponse stat = mock(StatObjectResponse.class);
         when(stat.size()).thenReturn(500L);
         when(minio.statObject(any(StatObjectArgs.class))).thenReturn(stat);
-        when(minio.getObject(any(GetObjectArgs.class))).thenReturn(flux(ZIP));
+        GetObjectResponse zip = flux(ZIP);
+        when(minio.getObject(any(GetObjectArgs.class))).thenReturn(zip);
 
         assertThatThrownBy(() -> service.confirmUpload(1L))
                 .isInstanceOf(SecurityException.class)
