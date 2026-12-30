@@ -113,6 +113,23 @@ class PostgresSchemaIntegrationTest {
             Integer clients = jdbc.queryForObject(
                     "SELECT COUNT(*) FROM role_acteur WHERE code = 'CLIENT'", Integer.class);
             assertThat(clients).as("Rôle CLIENT seedé").isGreaterThanOrEqualTo(1);
+
+            // 5. Seeds base fraîche (SeedInitializer, post-Hibernate) : taxons et rôles projet
+            Integer taxons = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM media_taxon", Integer.class);
+            assertThat(taxons).as("Taxons seedés (4 catégories + 7 natures)")
+                    .isGreaterThanOrEqualTo(11);
+            Integer rolesProjet = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM role_acteur WHERE code IN " +
+                            "('CHEF_MISSION','COORDINATEUR_PROJET','RESPONSABLE_TECHNIQUE'," +
+                            "'AGENT_TERRAIN','RESPONSABLE_FINANCIER','SUPERVISEUR_SE')", Integer.class);
+            assertThat(rolesProjet).as("Rôles projet seedés").isEqualTo(6);
+            Integer permissionsChef = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM role_permissions rp JOIN role_acteur r " +
+                            "ON r.id_role_acteur = rp.id_role_acteur WHERE r.code = 'CHEF_MISSION'",
+                    Integer.class);
+            assertThat(permissionsChef).as("Permissions du rôle CHEF_MISSION seedées")
+                    .isGreaterThanOrEqualTo(6);
         }
     }
 
