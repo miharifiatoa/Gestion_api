@@ -41,29 +41,16 @@ class PostgresSchemaIntegrationTest {
             .withUsername("it")
             .withPassword("it_secret");
 
-    /** true si un environnement Docker est utilisable (sinon : tests ignorés, pas d'échec). */
-    static final boolean DOCKER_DISPONIBLE;
-
-    static {
-        boolean ok;
-        try {
-            ok = org.testcontainers.DockerClientFactory.instance().isDockerAvailable();
-        } catch (Exception e) {
-            ok = false;
-        }
-        DOCKER_DISPONIBLE = ok;
-    }
-
     @BeforeAll
     static void demarrerPostgres() {
-        org.junit.jupiter.api.Assumptions.assumeTrue(DOCKER_DISPONIBLE,
-                "Docker indisponible : tests d'intégration PostgreSQL ignorés");
+        // Volontairement sans garde : si Docker est indisponible, l'exception
+        // réelle remonte dans l'annotation CI (diagnostic exact).
         POSTGRES.start();
     }
 
     @AfterAll
     static void arreterPostgres() {
-        if (DOCKER_DISPONIBLE && POSTGRES.isRunning()) {
+        if (POSTGRES.isRunning()) {
             POSTGRES.stop();
         }
     }
