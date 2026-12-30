@@ -15,7 +15,16 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class GlobalExceptionHandlerTest {
 
-    private final GlobalExceptionHandler handler = new GlobalExceptionHandler();
+    private final GlobalExceptionHandler handler = new GlobalExceptionHandler(new org.solohotseApi.i18n.Messages(messageSource()));
+
+    private static org.springframework.context.MessageSource messageSource() {
+        org.springframework.context.support.ReloadableResourceBundleMessageSource s =
+                new org.springframework.context.support.ReloadableResourceBundleMessageSource();
+        s.setBasename("classpath:/messages");
+        s.setDefaultEncoding("UTF-8");
+        s.setFallbackToSystemLocale(false);
+        return s;
+    }
 
     @Test
     void erreur500_neRevelePasLeMessageTechnique() {
@@ -92,5 +101,46 @@ class GlobalExceptionHandlerTest {
         ResponseEntity<String> resp = advice.handle(ex);
         assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(resp.getBody()).isEqualTo("Corps de requête invalide");
+    }
+
+    @Test
+    void i18n_localeFrancaise_estLaLangueDuContrat() {
+        org.springframework.context.i18n.LocaleContextHolder.setLocale(java.util.Locale.FRENCH);
+        try {
+            ResponseEntity<?> resp = handler.handleGlobal(new RuntimeException("jdbc://secret"));
+            @SuppressWarnings("unchecked")
+            java.util.Map<String, Object> body = (java.util.Map<String, Object>) resp.getBody();
+            assertThat(body.get("message")).isEqualTo("Erreur interne du serveur");
+        } finally {
+            org.springframework.context.i18n.LocaleContextHolder.reset();
+        }
+    }
+
+    @Test
+    void i18n_localeAnglaise_explicite_seulement() {
+        org.springframework.context.i18n.LocaleContextHolder.setLocale(java.util.Locale.ENGLISH);
+        try {
+            ResponseEntity<?> resp = handler.handleAccessDenied(
+                    new org.springframework.security.access.AccessDeniedException("x"));
+            @SuppressWarnings("unchecked")
+            java.util.Map<String, Object> body = (java.util.Map<String, Object>) resp.getBody();
+            assertThat(body.get("message")).isEqualTo("Access denied");
+        } finally {
+            org.springframework.context.i18n.LocaleContextHolder.reset();
+        }
+    }
+
+    @Test
+    void i18n_localeNonTraduite_retombeSurLeFrancaisDuContrat() {
+        org.springframework.context.i18n.LocaleContextHolder.setLocale(java.util.Locale.forLanguageTag("mg"));
+        try {
+            ResponseEntity<?> resp = handler.handleNotFound(
+                    new jakarta.persistence.EntityNotFoundException("x"));
+            @SuppressWarnings("unchecked")
+            java.util.Map<String, Object> body = (java.util.Map<String, Object>) resp.getBody();
+            assertThat(body.get("message")).isEqualTo("Ressource introuvable");
+        } finally {
+            org.springframework.context.i18n.LocaleContextHolder.reset();
+        }
     }
 }

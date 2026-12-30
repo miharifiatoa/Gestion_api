@@ -17,8 +17,11 @@ import java.util.Map;
  * gardent le format de contrat {@code {message}} attendu par la SPA.</p>
  */
 @Slf4j
+@lombok.RequiredArgsConstructor
 @ControllerAdvice
 public class GlobalExceptionHandler {
+
+    private final org.solohotseApi.i18n.Messages messages;
 
     // 1. IMPORTANT: Laisse passer Swagger et les ressources statiques
     @ExceptionHandler(NoResourceFoundException.class)
@@ -33,7 +36,7 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
                 "timestamp", LocalDateTime.now().toString(),
                 "status", 404,
-                "message", "Ressource introuvable"
+                "message", messages.t("erreur.introuvable")
         ));
     }
 
@@ -43,7 +46,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
     public ResponseEntity<?> handleAccessDenied(org.springframework.security.access.AccessDeniedException ex) {
         log.debug("Accès refusé : {}", ex.getMessage());
-        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("message", "Accès refusé"));
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("message", messages.t("erreur.acces.refuse")));
     }
 
     // 2ter. ResponseStatusException : le statut VOULU par le code (404, 409, 422,
@@ -53,7 +56,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<?> handleResponseStatus(org.springframework.web.server.ResponseStatusException ex) {
         String message = ex.getReason() != null && !ex.getReason().isBlank()
                 ? ex.getReason()
-                : "Requête refusée";
+                : messages.t("erreur.requete.refusee");
         return ResponseEntity.status(ex.getStatusCode()).body(Map.of("message", message));
     }
 
@@ -64,7 +67,7 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of(
                 "timestamp", LocalDateTime.now().toString(),
                 "status", 500,
-                "message", "Erreur interne du serveur"
+                "message", messages.t("erreur.interne")
         ));
     }
 }
