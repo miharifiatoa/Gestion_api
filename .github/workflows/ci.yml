@@ -23,7 +23,7 @@ jobs:
           summary=$(grep -E 'Tests run:|BUILD (SUCCESS|FAILURE)' mvn-verify.log | tail -60)
           echo "::notice title=MVN_SUMMARY::exit=${status}%0A${summary}"
           if [ "$status" -ne 0 ]; then
-            errors=$(grep -A 12 '<<< FAILURE' mvn-verify.log | tail -80)
+            errors=$(sed -n '/Failures:/,/^\[INFO\] Tests run:/p' mvn-verify.log | head -60)
             echo "::error title=MVN_ERRORS::${errors}"
           fi
           exit "$status"
