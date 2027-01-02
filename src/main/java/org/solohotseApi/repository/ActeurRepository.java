@@ -23,7 +23,11 @@ public interface ActeurRepository extends JpaRepository<Acteur, Long>, JpaSpecif
     /** La personne est-elle aussi utilisée par un autre acteur ? (Personne partagée) */
     boolean existsByPersonne_IdPersonneAndIdActeurNot(Long idPersonne, Long idActeur);
 
-    @EntityGraph(attributePaths = {"role", "personne"})
+    // "role.permissions" est indispensable : le graphe Spring Data est en mode
+    // FETCH (tout attribut non listé devient LAZY, même un @ElementCollection
+    // EAGER), et le filtre JWT lit les permissions HORS transaction
+    // (open-in-view=false) — sans ce chemin, LazyInitializationException.
+    @EntityGraph(attributePaths = {"role", "role.permissions", "personne"})
     @Query("SELECT a FROM Acteur a WHERE a.idActeur = :id")
     Optional<Acteur> findByIdWithRoleAndPersonne(@Param("id") Long id);
 
@@ -39,7 +43,7 @@ public interface ActeurRepository extends JpaRepository<Acteur, Long>, JpaSpecif
     @Query("SELECT a FROM Acteur a LEFT JOIN FETCH a.personne p LEFT JOIN FETCH a.role WHERE LOWER(p.email) = LOWER(:email)")
     Optional<Acteur> findByEmailIgnoreCase(@Param("email") String email);
 
-    @EntityGraph(attributePaths = {"role", "personne"})
+    @EntityGraph(attributePaths = {"role", "role.permissions", "personne"})
     @Query("SELECT a FROM Acteur a")
     List<Acteur> findAllWithRoleAndPersonne();
 }

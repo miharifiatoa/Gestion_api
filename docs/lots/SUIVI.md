@@ -7,13 +7,14 @@
 ## Repères courants
 
 - **Branche de travail** : `arena/7a6b9fc4-gestion-api` (ne jamais pousser sur `main` ;
-  créée depuis `main` = merge PR #1 `e191115`, CI `main` verte run `52786875706`)
-- **Commit de tête** : `2cfafdc` (LOT 7 tâches 1–2 ; docs LOT_7 + ce SUIVI : ce commit)
-- **CI** : verte — run GitHub Actions `53270919818`, **200 tests, 0 échec**
+  resynchronisée sur `main` = merge PR #2 `18ed6e4`, CI `main` verte run `53302869798`)
+- **Commit de tête** : `8305935` (fix `RoleActeur.permissions` hors session ;
+  docs + ce SUIVI : ce commit)
+- **CI** : verte — run GitHub Actions `53336464711`, **201 tests, 0 échec**
   (dont intégration PostgreSQL réel, Redis réel — quota distribué prouvé entre
   **2 compteurs distincts**, garde anti-N+1 `mesCommandes` à 1 requête constante
-  petit/grand volume — et fumée sous charge : app réelle, 100 requêtes
-  concourantes, 0 5xx)
+  petit/grand volume, filtre JWT réel sur acteur détaché — et fumée sous
+  charge : app réelle, 100 requêtes concourantes, 0 5xx)
 - **Analyse checklist audit (02/01/2027)** : `docs/lots/ANALYSE_CHECKLIST.md` —
   verdict F-01→F-29 sur `8d68eff` (Phase 1 surtout faite, résidus 🟡 listés ;
   Phase 3 endpoints/routes doublées = restant principal ; `ENDPOINTS.md`/
@@ -110,3 +111,9 @@ succès/notifications.
     sur la table cible, lignes touchées **dans** la transaction, premier appel
     non compté (chauffe), et contenu lu vérifié avant le comptage — un résultat
     vide ne doit jamais valoir « 0 requête, donc OK » (LOT 7.2).
+12. **`@EntityGraph` Spring Data = mode FETCH par défaut** : tout attribut non
+    listé devient LAZY, même un `@ElementCollection(EAGER)` du mapping. Tout
+    attribut lu **hors transaction** doit être dans le graphe (ex.
+    `role.permissions` pour le filtre JWT, `open-in-view=false`) — sinon
+    `LazyInitializationException` en production que les tests mockés ne voient
+    pas (fix `8305935`, régression `PermissionsHorsSessionIntegrationTest`).
