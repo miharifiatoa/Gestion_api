@@ -21,9 +21,13 @@
 
 ### 2.1 Scan Trivy en CI (Phase 4) — ❌→✅
 - Job `scan-dependencies` dans `.github/workflows/ci.yml` :
-  `aquasecurity/trivy-action@0.28.0`, `scanners: vuln`, `vuln-type: library`,
+  `aquasecurity/trivy-action@v0.36.0`, `scanners: vuln`, `vuln-type: library`,
   `severity: HIGH,CRITICAL`, `exit-code: '0'` + `continue-on-error: true` →
   **non bloquant** (le scan signale, ne bloque jamais la fusion).
+- Itération : première référence `@0.28.0` **invalide** (les tags de l'action
+  sont préfixés `v` ; le job échouait sans faire échouer le run grâce à
+  `continue-on-error`) → corrigé en `@v0.36.0` (dernier tag réel, vérifié via
+  l'API GitHub `repos/aquasecurity/trivy-action/tags`).
 - Leçon appliquée : le fichier réel a été lu AVANT le patch (le premier essai
   de session par ancrage supposé avait échoué sans toucher au fichier).
 
@@ -100,7 +104,9 @@ Trivy), liens docs. Aucun secret, aucune valeur sensible.
 | `bc0e011` | — | — | Plan migration Boot 4.2 (docs). |
 | `41ca8f1` | — | — | README back (docs). |
 | `69e09c3` | — | — | Drafts ENDPOINTS.md + plan front (docs). |
-| (ce commit) | voir SUIVI | push docs — pipeline identique, aucun changement code | |
+| (docs de ce lot : LOT_9/10/11 + SUIVI) | run du push | pipeline identique, aucun changement code | |
+| `e43d36f` | `53286352359` | ✅ **253 tests** + scan-dependencies ❌ non bloquant | Le tag `trivy-action@0.28.0` n'existe pas (tags **préfixés `v`**) → fix au commit suivant. |
+| `cd52082` | `53286654993` | ✅ **2 jobs success** (verify + scan-dependencies) | Scan Trivy réellement exécuté (détail des vulnérabilités dans le log du job). Leçon : vérifier l'exactitude du tag d'une action GHA (api repos/…/tags) AVANT de l'épingler. |
 
 Leçon appliquée : patch par ancrage lu dans le fichier réel (la tentative de
 session précédente, par ancrage supposé, avait échoué SANS modifier le fichier).

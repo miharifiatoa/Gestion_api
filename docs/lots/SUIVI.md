@@ -8,11 +8,11 @@
 
 - **Branche de travail** : `arena/8ea2cb36-gestion-api` (depuis `e191115` = merge
   PR #1 ; ne jamais pousser sur `main`)
-- **Commit de tête (code)** : `69e09c3` (docs de ce lot : ce commit)
-- **CI** : verte — runs `53285191770` (Trivy + 241 tests), puis
-  `53285491636`, **253 tests, 0 échec** (PostgreSQL/Redis réels en CI ;
-  annotations MVN_SUMMARY / MVN_ERRORS / TEST_FAILS mono-lignes). Le push docs
-  relance le même pipeline (aucun changement code).
+- **Commit de tête (code)** : `cd52082` (docs de ce lot : ce commit)
+- **CI** : verte — run final `53286654993`, **2 jobs success** (`verify` :
+  **253 tests, 0 échec** PostgreSQL/Redis réels + `scan-dependencies` : Trivy
+  HIGH/CRITICAL non bloquant, fonctionnel ; détail dans le log du job).
+  Annotations MVN_SUMMARY / MVN_ERRORS / TEST_FAILS mono-lignes.
 - **CONTRAT.md créé** (LOT 8, D1-D4 du 02/01/2027) : comportement actuel figé.
 - **Drafts créés (Phase 4, validation requise)** : `docs/ENDPOINTS.md`
   (appelants inconnus à trancher §11) et `docs/plan-front.md` (mapping
@@ -61,7 +61,7 @@
 | `POST /api/notifications` : défaut TOUS implicite sans destinataire | ✅ résolu (LOT 11) | commit `d533f44`, run `53285491636` (253) + `NotificationServiceAudienceTest` |
 | `POST /api/activites/{id}/groupements` : sans permission explicite ni périmètre des groupements | ✅ résolu (LOT 11) | commit `6a17771` (`@PreAuthorize ACTIVITE_WRITE` + `requireGroupement` par id, endpoint + `resolveGroupements`) |
 | Contrat montants commandes non verrouillé par test | ✅ confirmé (LOT 11) | commit `c08d651` + `CommandeDtoContratTest` (montantTotal = Σ prixUnitaire × quantite, quantite = 1) |
-| Pas de scan CVE en CI | ✅ résolu (LOT 11, non bloquant) | commit `aa07879`, run `53285191770` (job `scan-dependencies` Trivy) |
+| Pas de scan CVE en CI | ✅ résolu (LOT 11, non bloquant) | commit `cd52082`, run `53286654993` (job `scan-dependencies` Trivy, tag `v0.36.0` — les tags de l'action sont préfixés `v`) |
 | Boot 3.3 hors support OSS ; reco 3.5.x fausse (EOL OSS 30/06/2026) | ⚠️ plan rédigé, migration NON exécutée | commit `bc0e011` + `docs/plan-migration-boot-4.2.md` (cible 4.2.x) |
 
 ## Prochain lot
