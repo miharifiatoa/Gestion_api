@@ -6,7 +6,6 @@ import org.solohotseApi.BaseWebSecurityTest;
 import org.solohotseApi.entity.RoleActeur;
 import org.solohotseApi.service.AccesService;
 import org.solohotseApi.service.ActeurService;
-import org.solohotseApi.service.AdminRepriseService;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
@@ -30,7 +29,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ActeurControllerDeleteRefusTest extends BaseWebSecurityTest {
 
     @MockBean private ActeurService service;
-    @MockBean private AdminRepriseService repriseService;
     @MockBean private AccesService accesService;
     @MockBean private org.solohotseApi.security.ScopeService scopeService;
 

@@ -13,13 +13,11 @@ public interface ActeurService {
     List<Acteur> getAll();
     Acteur update(Long id, Acteur entity);
     void delete(Long id);
-    Acteur login(String nomUtilisateur, String motDePasse);
     List<Acteur> listerActeurParSonRole(Long idRole);
 
     /* ── API HTTP (DTO) ── */
     ActeurDto createDto(Acteur entity);
     ActeurDto updateDto(Long id, Acteur entity);
-    ActeurDto loginDto(String nomUtilisateur, String motDePasse);
 
     /** Filtre par périmètre de l'acteur courant (null = pas de filtre, réservé admin). */
     List<ActeurDto> getAllWithScopes(Long me);

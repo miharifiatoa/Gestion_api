@@ -136,18 +136,6 @@ public class ActeurServiceImpl implements ActeurService {
 
     @Override
     @Transactional(readOnly = true)
-    public Acteur login(String nomUtilisateur, String motDePasse) {
-        Acteur a = acteurRepository.findByNomUtilisateur(nomUtilisateur)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Identifiants invalides"));
-        if (!Boolean.TRUE.equals(a.getActif())
-                || !passwordEncoder.matches(motDePasse, a.getMotDePasse())) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Identifiants invalides");
-        }
-        return a;
-    }
-
-    @Override
-    @Transactional(readOnly = true)
     public List<Acteur> listerActeurParSonRole(Long idRole) {
         return acteurRepository.findByRoleId(idRole);
     }
@@ -162,12 +150,6 @@ public class ActeurServiceImpl implements ActeurService {
     @Override
     public ActeurDto updateDto(Long id, Acteur entity) {
         return ActeurDto.from(update(id, entity));
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public ActeurDto loginDto(String nomUtilisateur, String motDePasse) {
-        return ActeurDto.from(login(nomUtilisateur, motDePasse));
     }
 
     @Override

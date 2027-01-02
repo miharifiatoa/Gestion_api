@@ -8,7 +8,6 @@ import org.solohotseApi.dto.ActeurDto;
 import org.solohotseApi.entity.Acteur;
 import org.solohotseApi.service.AccesService;
 import org.solohotseApi.service.ActeurService;
-import org.solohotseApi.service.AdminRepriseService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -26,7 +25,6 @@ import java.util.Map;
 public class ActeurController {
 
     private final ActeurService service;
-    private final AdminRepriseService repriseService;
     private final AccesService accesService;
     private final org.solohotseApi.security.ScopeService scopeService;
 
@@ -92,13 +90,6 @@ public class ActeurController {
         }
     }
 
-    @PostMapping("/login")
-    @Operation(summary = "Authentification d'un acteur")
-    public ResponseEntity<ActeurDto> login(@RequestBody Map<String, String> credentials) {
-        return ResponseEntity.ok(
-                service.loginDto(credentials.get("nomUtilisateur"), credentials.get("motDePasse")));
-    }
-
     @GetMapping("/par-role/{idRole}")
     @Operation(summary = "Lister les acteurs par rôle")
     @PreAuthorize("hasAnyAuthority('ACTEUR_READ','ALL')")
@@ -108,13 +99,6 @@ public class ActeurController {
         return ResponseEntity.ok(service.listerParRoleDto(idRole, me).stream()
                 .map(d -> masquerPii(d, masquer))
                 .toList());
-    }
-
-    @PostMapping("/api/admin/reprise/apercu")
-    @PreAuthorize("hasAnyAuthority('MEDIA_PUBLIER','ALL')")
-    public Map<String, Integer> repriseApercu() {
-        int n = repriseService.enqueueApercuPourPhotosSansApercu();
-        return Map.of("photosEnfilees", n);
     }
 
     /** F-12 : masque CIN/téléphone du DTO si l'appelant n'a pas portée globale (ou n'est pas soi-même). */

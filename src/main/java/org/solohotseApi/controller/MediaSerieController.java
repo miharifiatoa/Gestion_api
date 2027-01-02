@@ -40,7 +40,7 @@ public class MediaSerieController {
         return service.items(id);
     }
 
-    @GetMapping("/api/media/{idMedia}/series")
+    @GetMapping("/media/{idMedia}/series")   // F-21 : était doublé sous /api/media-series/api/media/...
     @PreAuthorize("hasAnyAuthority('MEDIA_READ','ALL')")
     public List<MediaSerieItemDto> seriesOfMedia(@PathVariable Long idMedia) {
         return service.itemsOfMedia(idMedia);
