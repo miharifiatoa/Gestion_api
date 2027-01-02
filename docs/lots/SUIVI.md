@@ -14,6 +14,10 @@
   **2 compteurs distincts**, garde anti-N+1 `mesCommandes` à 1 requête constante
   petit/grand volume — et fumée sous charge : app réelle, 100 requêtes
   concourantes, 0 5xx)
+- **Analyse checklist audit (02/01/2027)** : `docs/lots/ANALYSE_CHECKLIST.md` —
+  verdict F-01→F-29 sur `8d68eff` (Phase 1 surtout faite, résidus 🟡 listés ;
+  Phase 3 endpoints/routes doublées = restant principal ; `ENDPOINTS.md`/
+  `CONTRAT.md` absents, gate de validation avant tout nouvel endpoint)
 - **Workflow** : `.github/workflows/ci.yml` (JDK 21 temurin, `mvn -B verify`,
   annotations MVN_SUMMARY / MVN_ERRORS mono-ligne via `tr '\n' '|'` — indispensable :
   les annotations GHA sont tronquées au premier saut de ligne)
