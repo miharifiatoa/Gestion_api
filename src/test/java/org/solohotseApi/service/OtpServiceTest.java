@@ -10,7 +10,7 @@ import org.solohotseApi.entity.RoleActeur;
 import org.solohotseApi.repository.ActeurRepository;
 import org.solohotseApi.repository.OtpRepository;
 import org.solohotseApi.repository.RoleActeurRepository;
-import org.solohotseApi.security.AccesService;
+import org.solohotseApi.service.AccesService;
 import org.solohotseApi.security.AuthResponseFactory;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.test.util.ReflectionTestUtils;
