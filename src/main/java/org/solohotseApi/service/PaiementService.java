@@ -61,7 +61,7 @@ public class PaiementService {
     private final org.solohotseApi.i18n.Messages messages;
 
     public PaiementService(CommandeRepository commandes, PaiementRepository paiements, ActeurRepository acteurs,
-                           PripeoClient pripeo, DeviseService devises, AuditService audit,
+                           PripeoClient pripeo, DeviseService devises, AuditTrailService audit,
                            ApplicationEventPublisher events, PlatformTransactionManager txManager,
                            org.solohotseApi.i18n.Messages messages) {
         this.commandes = commandes;
