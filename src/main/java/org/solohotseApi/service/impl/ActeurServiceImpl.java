@@ -98,6 +98,8 @@ public class ActeurServiceImpl implements ActeurService {
 
         if (entity.getMotDePasse() != null && !entity.getMotDePasse().isBlank()) {
             existing.setMotDePasse(passwordEncoder.encode(entity.getMotDePasse()));
+            // F-07 : révoque les JWT émis avant ce changement de mot de passe
+            existing.setTokenVersion((existing.getTokenVersion() == null ? 0 : existing.getTokenVersion()) + 1);
         }
         return acteurRepository.save(existing);
     }

@@ -112,4 +112,42 @@ class JwtAuthenticationFilterTest {
 
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
     }
+
+    @Test
+    void jetonEmisAvantChangementMotDePasse_estRevoque() throws Exception {
+        // Jeton d'origine : tv=0 (ancien 5-args). L'acteur a depuis changé de mot de passe : tv=1.
+        String token = tokenProvider.generateToken(1L, "staff", "Staff", "STAFF", Set.of("ALL"));
+        Acteur a = acteur(true, "STAFF", Set.of(RoleActeur.Permission.ALL));
+        a.setTokenVersion(1);
+        when(acteurRepository.findByIdWithRoleAndPersonne(1L)).thenReturn(Optional.of(a));
+
+        run(reqWithToken(token));
+
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+    }
+
+    @Test
+    void jetonReEmisApresChangementMotDePasse_passe() throws Exception {
+        Acteur a = acteur(true, "STAFF", Set.of(RoleActeur.Permission.ALL));
+        a.setTokenVersion(1);
+        when(acteurRepository.findByIdWithRoleAndPersonne(1L)).thenReturn(Optional.of(a));
+        String token = tokenProvider.generateToken(1L, "staff", "Staff", "STAFF", Set.of("ALL"), 1);
+
+        run(reqWithToken(token));
+
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNotNull();
+    }
+
+    @Test
+    void jetonSansClaimTv_compatibleAvecActeurJamaisModifie() throws Exception {
+        // Compatibilité : jetons émis avant le déploiement (sans tv) restent valides
+        // tant que le mot de passe n'a pas changé (tokenVersion reste 0).
+        String token = tokenProvider.generateToken(1L, "staff", "Staff", "STAFF", Set.of("ALL"));
+        when(acteurRepository.findByIdWithRoleAndPersonne(1L))
+                .thenReturn(Optional.of(acteur(true, "STAFF", Set.of(RoleActeur.Permission.ALL))));
+
+        run(reqWithToken(token));
+
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNotNull();
+    }
 }

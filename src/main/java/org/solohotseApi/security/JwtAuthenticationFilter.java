@@ -60,7 +60,17 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         ? null
                         : acteurRepository.findByIdWithRoleAndPersonne(idActeur).orElse(null);
 
-                if (acteur != null && Boolean.TRUE.equals(acteur.getActif())) {
+                // F-07 : un jeton émis AVANT le dernier changement de mot de passe
+                // (claim tv antérieur à tokenVersion) est révoqué.
+                boolean versionCourante = true;
+                if (acteur != null) {
+                    Number tv = tokenProvider.claims(token).get("tv", Number.class);
+                    long versionJeton = tv == null ? 0L : tv.longValue();
+                    long versionActeur = acteur.getTokenVersion() == null ? 0L : acteur.getTokenVersion();
+                    versionCourante = versionJeton == versionActeur;
+                }
+
+                if (acteur != null && Boolean.TRUE.equals(acteur.getActif()) && versionCourante) {
                     List<SimpleGrantedAuthority> authorities = new ArrayList<>();
 
                     RoleActeur role = acteur.getRole();

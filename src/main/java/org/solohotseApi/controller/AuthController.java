@@ -380,6 +380,8 @@ public class AuthController {
 
         Acteur acteur = reset.getActeur();
         acteur.setMotDePasse(passwordEncoder.encode(req.nouveauMotDePasse()));
+        // F-07 : révoque les JWT émis avant la réinitialisation
+        acteur.setTokenVersion((acteur.getTokenVersion() == null ? 0 : acteur.getTokenVersion()) + 1);
         acteurRepository.save(acteur);
 
         // Invalide le token utilisé ET tout autre lien encore valable de cet

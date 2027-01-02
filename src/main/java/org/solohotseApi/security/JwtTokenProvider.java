@@ -36,12 +36,19 @@ public class JwtTokenProvider {
      *  - permissions  : liste des permissions du role
      */
     public String generateToken(Long idActeur, String username, String role, String roleCode, Set<String> permissions) {
+        return generateToken(idActeur, username, role, roleCode, permissions, 0);
+    }
+
+    /** F-07 : {@code tokenVersion} embarqué (claim tv) pour la révocation au changement de mot de passe. */
+    public String generateToken(Long idActeur, String username, String role, String roleCode,
+                                Set<String> permissions, int tokenVersion) {
         Date now = new Date();
         JwtBuilder builder = Jwts.builder()
                 .subject(username)
                 .claim("id", idActeur)
                 .claim("role", role)
                 .claim("roleCode", roleCode)
+                .claim("tv", tokenVersion)
                 .issuedAt(now)
                 .expiration(new Date(now.getTime() + validityInMs));
 

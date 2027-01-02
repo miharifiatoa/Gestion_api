@@ -24,6 +24,10 @@ public class Acteur {
     @Builder.Default
     private Boolean actif = true;
 
+    /** F-07 : incrémenté à chaque changement de mot de passe → les anciens JWT (claim tv) sont refusés. */
+    @Builder.Default
+    private Integer tokenVersion = 0;
+
     @ManyToOne(fetch = FetchType.EAGER, optional = false)
     @JoinColumn(name = "id_role_acteur")
     @JsonIgnoreProperties({"acteurs", "hibernateLazyInitializer", "handler",

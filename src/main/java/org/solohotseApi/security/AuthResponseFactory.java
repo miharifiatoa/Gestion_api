@@ -71,7 +71,8 @@ public class AuthResponseFactory {
                 a.getNomUtilisateur(),
                 role.getDesignationRole(),
                 role.getCode(),
-                perms
+                perms,
+                a.getTokenVersion() == null ? 0 : a.getTokenVersion()
         );
 
         Map<String, Object> r = new LinkedHashMap<>();
