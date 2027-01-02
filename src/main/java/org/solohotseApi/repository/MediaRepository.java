@@ -14,6 +14,10 @@ public interface MediaRepository extends JpaRepository<Media, Long>, JpaSpecific
     @Query("select m from Media m where m.statut = :statut and m.supprimeLe is null order by m.creeLe asc")
     List<Media> findByStatut(@Param("statut") Media.MediaStatut statut);
 
+    /** F-20 : dépôts jamais confirmés au-delà de la fenêtre (purge planifiée). */
+    List<Media> findByStatutAndCreeLeBefore(@Param("statut") Media.MediaStatut statut,
+                                            @Param("limite") java.time.LocalDateTime limite);
+
     /**
      * Récupère tous les médias d'un type donné (PHOTO, VIDEO, etc.).
      * Utilisé par MediaPriceResolver.resolvePrixPourType() pour

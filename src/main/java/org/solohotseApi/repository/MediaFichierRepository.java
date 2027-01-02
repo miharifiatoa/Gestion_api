@@ -12,6 +12,9 @@ public interface MediaFichierRepository extends JpaRepository<MediaFichier, Long
     /** Tous les fichiers d'un média (toutes variantes confondues). */
     List<MediaFichier> findByMedia_IdMedia(Long idMedia);
 
+    /** F-20 : suppression des lignes de fichiers d'un dépôt expiré (dans une transaction). */
+    void deleteByMedia_IdMedia(Long idMedia);
+
     /**
      * Première ligne correspondant à la variante demandée (variante stockée en String).
      */

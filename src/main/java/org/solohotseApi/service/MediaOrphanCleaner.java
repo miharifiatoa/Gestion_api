@@ -26,13 +26,56 @@ public class MediaOrphanCleaner {
     private final MinioClient minioClient;
     private final String bucketName;
     private final MediaFichierRepository fichierRepo;
+    private final org.solohotseApi.repository.MediaRepository mediaRepo;
+
+    /** F-20 : âge minimal d'un dépôt EN_ATTENTE non confirmé avant purge (heures). */
+    @Value("${app.upload.purge-apres-heures:24}")
+    private int purgeApresHeures;
 
     public MediaOrphanCleaner(MinioClient minioClient,
                               @Value("${minio.bucket}") String bucketName,
-                              MediaFichierRepository fichierRepo) {
+                              MediaFichierRepository fichierRepo,
+                              org.solohotseApi.repository.MediaRepository mediaRepo) {
         this.minioClient = minioClient;
         this.bucketName = bucketName;
         this.fichierRepo = fichierRepo;
+        this.mediaRepo = mediaRepo;
+    }
+
+    /**
+     * F-20 : purge des dépôts {@code EN_ATTENTE} jamais confirmés au-delà de la
+     * fenêtre (lignes en base + objets MinIO associés). Auparavant ces lignes
+     * étaient seulement signalées par {@link #detectOrphans()}, jamais purgées.
+     * Chaque média est traité isolément : un échec n'interrompt pas les autres.
+     */
+    @Scheduled(cron = "0 30 3 * * MON")
+    @org.springframework.transaction.annotation.Transactional
+    public void purgerDepotsEnAttenteExpires() {
+        java.time.LocalDateTime limite = java.time.LocalDateTime.now().minusHours(Math.max(1, purgeApresHeures));
+        List<org.solohotseApi.entity.Media> expires =
+                mediaRepo.findByStatutAndCreeLeBefore(org.solohotseApi.entity.Media.MediaStatut.EN_ATTENTE, limite);
+        for (org.solohotseApi.entity.Media m : expires) {
+            try {
+                for (org.solohotseApi.entity.MediaFichier f : fichierRepo.findByMedia_IdMedia(m.getIdMedia())) {
+                    supprimerObjet(f.getCleObjet());   // échec MinIO = warning, l'objet sera repris par detectOrphans
+                }
+                fichierRepo.deleteByMedia_IdMedia(m.getIdMedia());
+                mediaRepo.delete(m);
+                log.info("Dépôt EN_ATTENTE expiré purgé : média #{}", m.getIdMedia());
+            } catch (Exception e) {
+                log.warn("Purge impossible du dépôt expiré #{} : {}", m.getIdMedia(), e.toString());
+            }
+        }
+    }
+
+    private void supprimerObjet(String cleObjet) {
+        if (cleObjet == null || cleObjet.isBlank()) return;
+        try {
+            minioClient.removeObject(io.minio.RemoveObjectArgs.builder()
+                    .bucket(bucketName).object(cleObjet).build());
+        } catch (Exception e) {
+            log.warn("Objet MinIO non supprimé lors de la purge ({}) : {}", cleObjet, e.toString());
+        }
     }
 
     /** Tous les lundis à 3h du matin. */
