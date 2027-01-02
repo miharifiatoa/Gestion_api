@@ -6,11 +6,18 @@
 
 ## Repères courants
 
-- **Branche de travail** : `arena/1b1254b7-gestion-api` (ne jamais pousser sur `main`)
-- **Commit de tête** : `895578f` (LOT 6 ; docs : ce commit)
-- **CI** : verte — run GitHub Actions `52785326813`, **198 tests, 0 échec**
-  (dont intégration PostgreSQL réel, Redis réel — quota distribué, et fumée
-  sous charge : app réelle, 100 requêtes concourantes, 0 5xx)
+- **Branche de travail** : `arena/7a6b9fc4-gestion-api` (ne jamais pousser sur `main` ;
+  créée depuis `main` = merge PR #1 `e191115`, CI `main` verte run `52786875706`)
+- **Commit de tête** : `2cfafdc` (LOT 7 tâches 1–2 ; docs LOT_7 + ce SUIVI : ce commit)
+- **CI** : verte — run GitHub Actions `53270919818`, **200 tests, 0 échec**
+  (dont intégration PostgreSQL réel, Redis réel — quota distribué prouvé entre
+  **2 compteurs distincts**, garde anti-N+1 `mesCommandes` à 1 requête constante
+  petit/grand volume — et fumée sous charge : app réelle, 100 requêtes
+  concourantes, 0 5xx)
+- **Analyse checklist audit (02/01/2027)** : `docs/lots/ANALYSE_CHECKLIST.md` —
+  verdict F-01→F-29 sur `8d68eff` (Phase 1 surtout faite, résidus 🟡 listés ;
+  Phase 3 endpoints/routes doublées = restant principal ; `ENDPOINTS.md`/
+  `CONTRAT.md` absents, gate de validation avant tout nouvel endpoint)
 - **Workflow** : `.github/workflows/ci.yml` (JDK 21 temurin, `mvn -B verify`,
   annotations MVN_SUMMARY / MVN_ERRORS mono-ligne via `tr '\n' '|'` — indispensable :
   les annotations GHA sont tronquées au premier saut de ligne)
@@ -49,6 +56,8 @@
 | MediaWorker : verrouillage + transaction | ✅ résolu (LOT 2) | commit worker + `MediaWorkerVerrouTest` (réservation transactionnelle, RUNNING persisté avant travail, reprise des bloqués) |
 | Suppression d'acteur : dernier admin, Personne partagée | ✅ résolu (LOT 2) | commit acteur + `ActeurSuppressionProtectionTest` (409 dernier admin, personne partagée conservée) |
 | N+1 / pagination bornée / index (avec mesures) | ✅ résolu (LOT 2) | `mesCommandes` 1+N→1 (join fetch), `/api/search/*` plafonné à 50 (`PageablesTest`), index `media_traitement(id_media, statut)` + `SchemaLot2Test` |
+| Quota Redis partagé : prouvé seulement avec un compteur unique (LOT 6) | ✅ verrouillé (LOT 7.1) | commit `c1c8aca`, run `53270793972` : **2 compteurs distincts** (2 fabriques/templates, même préfixe) sur Redis réel — l'instance 2 voit/réserve le total de l'instance 1, les deux refusent au plafond global |
+| N+1 `mesCommandes` : mesure analytique LOT 2, aucune garde de comptage réel | ✅ garde CI (LOT 7.2) | commit `2cfafdc`, run `53270919818` : `NPlusUnCommandesIntegrationTest` sur PG réel — **1 requête SQL constante** pour 2 puis 25 commandes (comptage via logger `org.hibernate.SQL`) ; bench perf sur volumétrie recette toujours [À CONFIRMER] |
 
 ## Prochain lot
 
@@ -56,11 +65,19 @@
 vérifié) + LOT 4 (seeds fraîche, quota téléchargements, fix `ResponseStatusException`
 masquée en 500) + LOT 5 (i18n contrat français, fumée sous charge) + LOT 6
 (43 messages métier externalisés, quota distribué optionnel Redis, procédure
-benchmark recette) : tout est livré, CI verte (198 tests).
+benchmark recette) + LOT 7 (quota Redis prouvé entre 2 compteurs distincts,
+garde anti-N+1 `mesCommandes` sur PG réel) : tout est livré, CI verte (200 tests).
 
-Reste [À CONFIRMER] : bench N+1 sur recette ; benchmark dédié non exécuté
-(procédure : `docs/benchmark_recette.md`) ; quota Redis en vrai multi-instances ;
-bench candidats : mapper IAE/ISE métier vers 4xx, externaliser notifications.
+Reste [À CONFIRMER], classé par responsable dans LOT_7 § 5 (avec le caractère
+bloquant ou non pour la production) : **ops** (secrets, choix/dimensionnement
+du compteur + Redis de prod, contrôles de base cible pré-bascule,
+provisionnement recette) ; **recette** (H1 déploiement bout-en-bout
+MinIO/ClamAV 🔴, H2 benchmark dédié non exécuté, H3 bench N+1 volumétrie
+réelle, H4 quota Redis en topologie déployée, H5 dettes 500 générique /
+i18n notifications) ; **PSP** (P1/P2 validation bac à sable PRIPEO/PayPal 🔴
+pour les paiements réels, P3 anciennes transactions sans `ref_transaction`).
+Candidats dev ensuite : mapper IAE/ISE métier vers 4xx, externaliser
+succès/notifications.
 
 ## Leçons CI (à ne pas réapprendre)
 
@@ -84,3 +101,12 @@ bench candidats : mapper IAE/ISE métier vers 4xx, externaliser notifications.
    (`InvalidUseOfMatchers` en cascade) → `anyLong()`.
 9. Les `@Value` de champs ne sont pas injectés hors Spring : en test unitaire
    pur, utiliser `ReflectionTestUtils.setField(...)`.
+10. Un test mono-instance ne prouve pas un partage : pour un compteur distribué,
+    instancier **deux objets compteur avec deux connexions/templates distincts**
+    sur la même ressource réelle (même préfixe de clé) et vérifier la visibilité
+    croisée des réservations (LOT 7.1).
+11. Compter les requêtes SQL réelles sans dépendance : `AppenderBase` logback
+    sur le logger `org.hibernate.SQL` (DEBUG forcé pendant la mesure), filtré
+    sur la table cible, lignes touchées **dans** la transaction, premier appel
+    non compté (chauffe), et contenu lu vérifié avant le comptage — un résultat
+    vide ne doit jamais valoir « 0 requête, donc OK » (LOT 7.2).
