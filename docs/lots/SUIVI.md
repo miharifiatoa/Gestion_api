@@ -6,14 +6,19 @@
 
 ## Repères courants
 
-- **Branche de travail** : `arena/1b1254b7-gestion-api` (ne jamais pousser sur `main`)
-- **Commit de tête** : `3e5a92b` (LOT 8 ; docs : ce commit)
-- **CI** : verte — run GitHub Actions `53278585638`, **223 tests, 0 échec**
-  (PostgreSQL/Redis réels en CI ; fumée sous charge : app réelle, 0 5xx)
+- **Branche de travail** : `arena/8ea2cb36-gestion-api` (depuis `e191115` = merge
+  PR #1 ; ne jamais pousser sur `main`)
+- **Commit de tête (code)** : `69e09c3` (docs de ce lot : ce commit)
+- **CI** : verte — runs `53285191770` (Trivy + 241 tests), puis
+  `53285491636`, **253 tests, 0 échec** (PostgreSQL/Redis réels en CI ;
+  annotations MVN_SUMMARY / MVN_ERRORS / TEST_FAILS mono-lignes). Le push docs
+  relance le même pipeline (aucun changement code).
 - **CONTRAT.md créé** (LOT 8, D1-D4 du 02/01/2027) : comportement actuel figé.
+- **Drafts créés (Phase 4, validation requise)** : `docs/ENDPOINTS.md`
+  (appelants inconnus à trancher §11) et `docs/plan-front.md` (mapping
+  F-04/F-26/F-29 [À CONFIRMER]).
 - **Workflow** : `.github/workflows/ci.yml` (JDK 21 temurin, `mvn -B verify`,
-  annotations MVN_SUMMARY / MVN_ERRORS mono-ligne via `tr '\n' '|'` — indispensable :
-  les annotations GHA sont tronquées au premier saut de ligne)
+  job `scan-dependencies` Trivy NON bloquant)
 
 ## État des constats
 
@@ -49,21 +54,37 @@
 | MediaWorker : verrouillage + transaction | ✅ résolu (LOT 2) | commit worker + `MediaWorkerVerrouTest` (réservation transactionnelle, RUNNING persisté avant travail, reprise des bloqués) |
 | Suppression d'acteur : dernier admin, Personne partagée | ✅ résolu (LOT 2) | commit acteur + `ActeurSuppressionProtectionTest` (409 dernier admin, personne partagée conservée) |
 | N+1 / pagination bornée / index (avec mesures) | ✅ résolu (LOT 2) | `mesCommandes` 1+N→1 (join fetch), `/api/search/*` plafonné à 50 (`PageablesTest`), index `media_traitement(id_media, statut)` + `SchemaLot2Test` |
+| Trois chemins d'audit (AuditService maison + AuditTrailService + Envers) | ✅ résolu (LOT 9, F-23) | commit `61bdfc4`, run `53281292923` (224) |
+| Auto-suppression d'acteur possible | ✅ résolu (LOT 9, F-24) | commit `61bdfc4` (409 `erreur.acteur.autosuppression`) |
+| `GET /api/commandes/{id}` absent (détail commande) | ✅ résolu (LOT 10, F-03) | commit `b5779f0`, run `53282092449` (241) |
+| Endpoints manquants F-09 (notifications POST, acteur actif, groupements, cibles d'accès) | ✅ résolu (LOT 10) | commit `b5779f0` + 5 classes de tests |
+| `POST /api/notifications` : défaut TOUS implicite sans destinataire | ✅ résolu (LOT 11) | commit `d533f44`, run `53285491636` (253) + `NotificationServiceAudienceTest` |
+| `POST /api/activites/{id}/groupements` : sans permission explicite ni périmètre des groupements | ✅ résolu (LOT 11) | commit `6a17771` (`@PreAuthorize ACTIVITE_WRITE` + `requireGroupement` par id, endpoint + `resolveGroupements`) |
+| Contrat montants commandes non verrouillé par test | ✅ confirmé (LOT 11) | commit `c08d651` + `CommandeDtoContratTest` (montantTotal = Σ prixUnitaire × quantite, quantite = 1) |
+| Pas de scan CVE en CI | ✅ résolu (LOT 11, non bloquant) | commit `aa07879`, run `53285191770` (job `scan-dependencies` Trivy) |
+| Boot 3.3 hors support OSS ; reco 3.5.x fausse (EOL OSS 30/06/2026) | ⚠️ plan rédigé, migration NON exécutée | commit `bc0e011` + `docs/plan-migration-boot-4.2.md` (cible 4.2.x) |
 
 ## Prochain lot
 
-**LOT 8 livré** (CONTRAT.md D1-D4, résidus Phase 1 F-14/F-12/F-07/F-08/F-10/F-20,
-nettoyages F-21 — D3). Suites proposées (ordre analyse §7, validation requise) :
-1. Phase 2 : F-24 refus d'auto-suppression → F-23 audit unique + retrait Envers →
-   F-22/F-16 (recette, hors code) ;
-2. Phase 3 : après validation du draft `ENDPOINTS.md` (usages front réels) :
-   F-03 `GET /api/commandes/{id}` → F-09 un endpoint à la fois ;
-3. Phase 4 : scan CVE en CI + évaluation Boot 3.3.0 → README back → plan front
-   (F-04/F-26/F-29) avec accord avant code.
+**Phases 2→4 livrées** (directive « enchaîner toutes les phases, drafts en
+dernier ») : LOT 9 = F-23 audit unique + F-24 auto-suppression ; LOT 10 = F-03
+`GET /api/commandes/{id}` + F-09 (notifications POST, acteur actif, groupements,
+cibles d'accès) ; LOT 11 = scan Trivy CI + corrections d'instruction
+(audience explicite, ACTIVITE_WRITE + périmètre des groupements) + contrat
+commandes verrouillé + plan migration Boot 4.2 + README + drafts
+(`ENDPOINTS.md`, `plan-front.md`). Suites proposées (validation requise) :
+1. **Accord sur les drafts** : `ENDPOINTS.md` §11 (6 routes à appelants
+   inconnus, retrait D3 si sans appelant) + `plan-front.md` §1 (mapping
+   F-04/F-26/F-29, libellés de l'analyse §5 hors dépôt) ;
+2. **F-05** : validation front des 4 écrans avant branchement `CommandeDto` ;
+3. **Lot migration Boot 4.2.x** sur branche dédiée (étapes
+   `docs/plan-migration-boot-4.2.md` §4) — sur validation, ne pas improviser ;
+4. **F-22/F-16** : recette (hors code).
 
 Reste [À CONFIRMER] : rotations secrets (propriétaire), config prod (ops),
 recette MinIO/ClamAV + benchmark, bac à sable PSP, quota Redis multi-instances,
-F-05 branchement CommandeDto (validation front des 4 écrans).
+`FLYWAY_BASELINE_VERSION`, applicabilité exacte des CVEs 3.3, libellés
+F-04/F-26/F-29, appelants réels des routes `ENDPOINTS.md` §11.
 
 ## Leçons CI (à ne pas réapprendre)
 
