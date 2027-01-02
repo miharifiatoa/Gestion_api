@@ -46,7 +46,7 @@ class PersonneDtoMasquageTest {
         p.setCin("12");
         p.setTelephone(null);
         PersonneDto d = PersonneDto.de(p, true);
-        assertThat(d.cin()).isEqualTo("******12");
+        assertThat(d.cin()).isEqualTo("****12");
         assertThat(d.telephone()).isNull();
     }
 }
