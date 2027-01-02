@@ -31,7 +31,7 @@ class AdminRepriseControllerTest extends BaseWebSecurityTest {
     void stubActeurs() {
         RoleActeur roleStaff = new RoleActeur();
         roleStaff.setCode("STAFF");
-        roleStaff.setPermissions(Set.of(RoleActeur.Permission.MEDIA_PUBLIER));
+        roleStaff.setPermissions(Set.of(RoleActeur.Permission.ALL));   // ALL satisfait hasAnyAuthority('MEDIA_PUBLIER','ALL')
         org.solohotseApi.entity.Acteur staff = new org.solohotseApi.entity.Acteur();
         staff.setIdActeur(1L);
         staff.setActif(true);
