@@ -19,6 +19,12 @@ public interface ActeurAccesRepository extends JpaRepository<ActeurAcces, Long> 
 
     List<ActeurAcces> findByActeurIdActeurAndTypeAcces(Long idActeur, ActeurAcces.TypeAcces type);
 
+    /** F-09 : acteurs disposant d'un accès à la cible (type + id). */
+    @Query("SELECT DISTINCT a.acteur.idActeur FROM ActeurAcces a " +
+           "WHERE a.typeAcces = :type AND a.idCible = :idCible")
+    List<Long> findActeurIdsByTypeAccesAndIdCible(@Param("type") ActeurAcces.TypeAcces type,
+                                                  @Param("idCible") Long idCible);
+
     Optional<ActeurAcces> findByActeurIdActeurAndTypeAccesAndIdCible(
             Long idActeur, ActeurAcces.TypeAcces type, Long idCible);
 

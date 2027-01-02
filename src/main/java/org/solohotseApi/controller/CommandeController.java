@@ -21,6 +21,7 @@ import java.util.Map;
 public class CommandeController {
 
     private final CommandeService commandeService;
+    private final org.solohotseApi.i18n.Messages messages;
 
     public record PaiementReq(@NotBlank String reference) {}
 
@@ -56,6 +57,15 @@ public class CommandeController {
     @GetMapping("/api/commandes")
     public List<Commande> mesCommandes() {
         return commandeService.mesCommandes();
+    }
+
+    /** F-03 : détail d'une commande — le propriétaire ou le staff (sinon 404 anti-énumération). */
+    @GetMapping("/api/commandes/{id}")
+    public ResponseEntity<?> detail(@PathVariable Long id, Authentication auth) {
+        return commandeService.chercher(id, org.solohotseApi.security.CurrentActeur.requireId(), lectureStaff(auth))
+                .<ResponseEntity<?>>map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND)
+                        .body(Map.of("message", messages.t("erreur.paiement.commande.introuvable"))));
     }
 
     @PostMapping("/api/commandes/{id}/paiement")

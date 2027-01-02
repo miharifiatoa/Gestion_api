@@ -19,6 +19,9 @@ public interface ActeurService {
     ActeurDto createDto(Acteur entity);
     ActeurDto updateDto(Long id, Acteur entity);
 
+    /** F-09 : active/désactive un acteur sans toucher au reste du profil. */
+    ActeurDto definirActif(Long id, boolean actif);
+
     /** Filtre par périmètre de l'acteur courant (null = pas de filtre, réservé admin). */
     List<ActeurDto> getAllWithScopes(Long me);
 

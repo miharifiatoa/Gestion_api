@@ -96,6 +96,33 @@ public class ActiviteController {
         return new HashSet<>(found);
     }
 
+    /** F-09 : rattacher des groupements à une activité (union, sans doublon). */
+    @PostMapping("/activites/{id}/groupements")
+    @Operation(summary = "Rattacher des groupements à une activité")
+    public ResponseEntity<?> ajouterGroupements(@PathVariable Long id,
+                                                @RequestBody Map<String, List<Long>> body) {
+        scope.requireActivite(id);
+        Activite a = activiteRepository.findById(id).orElse(null);
+        if (a == null) return ResponseEntity.status(404)
+                .body(Map.of("message", "Activité introuvable"));
+        List<Long> ids = body.get("groupements");
+        if (ids == null || ids.isEmpty() || ids.stream().anyMatch(java.util.Objects::isNull)) {
+            return bad("Au moins un groupement est obligatoire");
+        }
+        try {
+            List<Groupement> trouves = groupementRepository.findAllById(ids);
+            if (trouves.size() != ids.size()) {
+                throw new jakarta.persistence.EntityNotFoundException("Un ou plusieurs groupements sont introuvables");
+            }
+            a.getGroupements().addAll(trouves);
+            activiteRepository.save(a);
+        } catch (jakarta.persistence.EntityNotFoundException e) {
+            return bad(e.getMessage());
+        }
+        return ResponseEntity.ok(Map.of("groupements",
+                a.getGroupements().stream().map(Groupement::getIdGroupement).sorted().toList()));
+    }
+
     private static ResponseEntity<?> bad(String message) {
         return ResponseEntity.badRequest().body(Map.of("message", message));
     }

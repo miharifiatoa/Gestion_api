@@ -184,6 +184,53 @@ public class NotificationService {
         return NotificationDto.from(repo.save(n));
     }
 
+    /** Corps accepté par POST /api/notifications (staff NOTIFICATION_WRITE). */
+    public record CreationDemande(String type, Long idDestinataire, String audience,
+                                  String titre, String message, String categorie,
+                                  String lien, String ressourceType, Long ressourceId) {}
+
+    /**
+     * F-09 : création exposée au staff. {@code idDestinataire} présent →
+     * notification DIRECTE à cet acteur ; sinon {@code audience} (ADMIN|TOUS,
+     * défaut TOUS). Type/audience inconnus → IllegalArgumentException (400).
+     */
+    @Transactional
+    public NotificationDto creerDepuis(CreationDemande b) {
+        if (b.titre() == null || b.titre().isBlank() || b.message() == null || b.message().isBlank()) {
+            throw new IllegalArgumentException("titre et message requis");
+        }
+        Notification.Type type;
+        try {
+            type = Notification.Type.valueOf(b.type());
+        } catch (Exception e) {
+            throw new IllegalArgumentException("type de notification inconnu : " + b.type());
+        }
+
+        Notification.NotificationBuilder builder = Notification.builder()
+                .type(type)
+                .titre(b.titre().trim())
+                .message(b.message())
+                .categorie(b.categorie())
+                .lien(b.lien())
+                .ressourceType(b.ressourceType())
+                .ressourceId(b.ressourceId());
+
+        if (b.idDestinataire() != null) {
+            builder.idDestinataire(b.idDestinataire());
+        } else {
+            Notification.Audience audience = Notification.Audience.TOUS;
+            if (b.audience() != null && !b.audience().isBlank()) {
+                try {
+                    audience = Notification.Audience.valueOf(b.audience());
+                } catch (Exception e) {
+                    throw new IllegalArgumentException("audience inconnue : " + b.audience());
+                }
+            }
+            builder.audience(audience);
+        }
+        return creer(builder.build());
+    }
+
     @Transactional(readOnly = true)
     public Page<NotificationDto> inbox(Long idActeur, Pageable pageable) {
         // Audience ADMIN : staff uniquement — un client ne doit jamais la voir.

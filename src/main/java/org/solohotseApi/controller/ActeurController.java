@@ -99,6 +99,28 @@ public class ActeurController {
         }
     }
 
+    /** F-09 : activation/désactivation sans renvoyer l'entité complète. */
+    @PatchMapping("/{id}/actif")
+    @Operation(summary = "Activer ou désactiver un acteur")
+    @PreAuthorize("hasAnyAuthority('ACTEUR_WRITE','ALL')")
+    public ResponseEntity<?> definirActif(@PathVariable Long id,
+                                          @RequestBody Map<String, Boolean> body) {
+        Boolean actif = body.get("actif");
+        if (actif == null) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Champ 'actif' requis (true/false)"));
+        }
+        try {
+            return ResponseEntity.ok(service.definirActif(id, actif));
+        } catch (org.springframework.web.server.ResponseStatusException e) {
+            return ResponseEntity.status(e.getStatusCode())
+                    .body(Map.of("message", e.getReason() != null ? e.getReason() : "Acteur introuvable"));
+        } catch (IllegalStateException e) {
+            return org.springframework.http.ResponseEntity
+                    .status(org.springframework.http.HttpStatus.CONFLICT)
+                    .body(Map.of("message", e.getMessage()));
+        }
+    }
+
     @GetMapping("/par-role/{idRole}")
     @Operation(summary = "Lister les acteurs par rôle")
     @PreAuthorize("hasAnyAuthority('ACTEUR_READ','ALL')")

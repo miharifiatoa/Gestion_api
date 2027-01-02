@@ -37,6 +37,13 @@ public class NotificationController {
         return Map.of("count", service.countNonLues(CurrentActeur.requireId()));
     }
 
+    /** F-09 : création d'une notification (staff NOTIFICATION_WRITE). */
+    @PostMapping
+    @PreAuthorize("hasAnyAuthority('NOTIFICATION_WRITE','ALL')")
+    public ResponseEntity<?> creer(@RequestBody org.solohotseApi.service.NotificationService.CreationDemande b) {
+        return ResponseEntity.status(org.springframework.http.HttpStatus.CREATED).body(service.creerDepuis(b));
+    }
+
     @PatchMapping("/{id}/lue")
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<Void> marquerLue(@PathVariable Long id) {

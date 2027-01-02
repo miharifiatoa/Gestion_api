@@ -135,6 +135,24 @@ public class ActeurServiceImpl implements ActeurService {
     }
 
     @Override
+    @Transactional
+    public ActeurDto definirActif(Long id, boolean actif) {
+        Acteur a = acteurRepository.findById(id)
+                .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.NOT_FOUND, "Acteur introuvable"));
+        if (!actif) {
+            // même garde que la suppression : jamais de dernier admin-sys inactif
+            boolean admin = a.getRole() != null && ADMIN_SYS_CODE.equalsIgnoreCase(a.getRole().getCode());
+            if (admin && acteurRepository.countByRole_CodeIgnoreCaseAndIdActeurNot(ADMIN_SYS_CODE, id) == 0) {
+                throw new IllegalStateException(
+                        "Impossible de désactiver le dernier admin-sys : créez d'abord un autre admin-sys");
+            }
+        }
+        a.setActif(actif);
+        return ActeurDto.from(acteurRepository.save(a));
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public List<Acteur> listerActeurParSonRole(Long idRole) {
         return acteurRepository.findByRoleId(idRole);

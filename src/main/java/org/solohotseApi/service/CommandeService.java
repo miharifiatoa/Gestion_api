@@ -115,6 +115,13 @@ public class CommandeService {
         return c;
     }
 
+    /** F-03 : lecture d'une commande, scopée au propriétaire (le staff à COMMANDE_READ voit tout). */
+    @Transactional(readOnly = true)
+    public java.util.Optional<Commande> chercher(Long id, Long idActeur, boolean staff) {
+        return commandeRepo.findById(id)
+                .filter(c -> staff || java.util.Objects.equals(c.getIdActeur(), idActeur));
+    }
+
     @Transactional(readOnly = true)
     public List<Commande> mesCommandes() {
         String acteur = SecurityUtils.requireUsername();
