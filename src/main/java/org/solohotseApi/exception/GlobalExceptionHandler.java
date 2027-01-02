@@ -52,6 +52,23 @@ public class GlobalExceptionHandler {
     // 2ter. ResponseStatusException : le statut VOULU par le code (404, 409, 422,
     // 429, 502…) doit arriver au client — sans ce handler, le catch-all
     // Exception.class renvoyait un 500 générique qui masquait la cause.
+    // F-10 : les erreurs métier de service (entrées invalides / état incompatible)
+    // ne doivent plus fuir en 500 générique. Le message des services est déjà i18n ;
+    // un message vide retombe sur la clé générique (jamais de détail technique).
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<?> handleBadArgument(IllegalArgumentException ex) {
+        String message = ex.getMessage() != null && !ex.getMessage().isBlank()
+                ? ex.getMessage() : messages.t("erreur.requete.invalide");
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("message", message));
+    }
+
+    @ExceptionHandler(IllegalStateException.class)
+    public ResponseEntity<?> handleBadState(IllegalStateException ex) {
+        String message = ex.getMessage() != null && !ex.getMessage().isBlank()
+                ? ex.getMessage() : messages.t("erreur.etat.incompatible");
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", message));
+    }
+
     @ExceptionHandler(org.springframework.web.server.ResponseStatusException.class)
     public ResponseEntity<?> handleResponseStatus(org.springframework.web.server.ResponseStatusException ex) {
         String message = ex.getReason() != null && !ex.getReason().isBlank()

@@ -121,6 +121,17 @@
         public void confirmUpload(Long idMedia) throws Exception {
             Media media = mediaRepo.findById(idMedia)
                     .orElseThrow(() -> new IllegalArgumentException(messages.t("erreur.media.introuvable.id", idMedia)));
+
+            // Garde de transition (409) : re-confirmer un média déjà soumis, en
+            // traitement ou déjà publié écraserait le statut et re-notifierait
+            // les administrateurs. REJETE et ECHEC restent re-confirables (rework).
+            Media.MediaStatut statutActuel = media.getStatut();
+            if (statutActuel == Media.MediaStatut.EN_ATTENTE_VALIDATION
+                    || statutActuel == Media.MediaStatut.EN_TRAITEMENT
+                    || statutActuel == Media.MediaStatut.PRET) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        messages.t("erreur.media.confirmation.deja.soumis"));
+            }
     
             MediaFichier original = fichierRepo.findByMedia_IdMediaAndVariante(idMedia, MediaFichier.Variante.ORIGINAL.name())
                     .orElseThrow(() -> new IllegalStateException("Fichier ORIGINAL absent pour le média " + idMedia));

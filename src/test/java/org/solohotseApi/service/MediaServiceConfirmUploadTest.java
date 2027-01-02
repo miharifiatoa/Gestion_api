@@ -213,4 +213,43 @@ class MediaServiceConfirmUploadTest {
         s.setFallbackToSystemLocale(false);
         return new org.solohotseApi.i18n.Messages(s);
     }
+
+    @Test
+    void confirmUpload_dejaSoumis_repond409() {
+        Media media = mediaAvecOriginal();
+        media.setStatut(Media.MediaStatut.EN_ATTENTE_VALIDATION);
+
+        assertThatThrownBy(() -> service.confirmUpload(1L))
+                .isInstanceOfSatisfying(org.springframework.web.server.ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode().value()).isEqualTo(409));
+        verify(mediaRepo, never()).save(any());
+    }
+
+    @Test
+    void confirmUpload_dejaPublie_repond409() {
+        Media media = mediaAvecOriginal();
+        media.setStatut(Media.MediaStatut.PRET);
+
+        assertThatThrownBy(() -> service.confirmUpload(1L))
+                .isInstanceOfSatisfying(org.springframework.web.server.ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode().value()).isEqualTo(409));
+        verify(notificationService, never()).mediaSoumis(any(), any());
+    }
+
+    @Test
+    void confirmUpload_rejete_estReconfirable() throws Exception {
+        Media media = mediaAvecOriginal();
+        media.setStatut(Media.MediaStatut.REJETE);
+
+        StatObjectResponse stat = mock(StatObjectResponse.class);
+        when(stat.size()).thenReturn(12345L);
+        when(minio.statObject(any(StatObjectArgs.class))).thenReturn(stat);
+        GetObjectResponse jpeg = flux(JPEG);
+        when(minio.getObject(any(GetObjectArgs.class))).thenReturn(jpeg);
+
+        service.confirmUpload(1L);
+
+        // La garde 409 ne bloque pas le rework : le média repart en validation
+        assertThat(media.getStatut()).isEqualTo(Media.MediaStatut.EN_ATTENTE_VALIDATION);
+    }
 }

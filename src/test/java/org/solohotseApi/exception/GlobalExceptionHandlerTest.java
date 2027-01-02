@@ -155,4 +155,25 @@ class GlobalExceptionHandlerTest {
             org.springframework.context.i18n.LocaleContextHolder.resetLocaleContext();
         }
     }
+
+    @Test
+    void argumentInvalideMetier_repond400AvecMessageI18n() {
+        localeFrancaise();
+        ResponseEntity<?> resp = handler.handleBadArgument(
+                new IllegalArgumentException(new org.solohotseApi.i18n.Messages(messageSource()).t("erreur.media.introuvable.id", 7L)));
+        assertThat(resp.getStatusCode().value()).isEqualTo(400);
+        @SuppressWarnings("unchecked")
+        java.util.Map<String, Object> body = (java.util.Map<String, Object>) resp.getBody();
+        assertThat(body.get("message")).isEqualTo("Média introuvable : 7");
+    }
+
+    @Test
+    void etatIncompatible_sansMessage_repond409Generique() {
+        localeFrancaise();
+        ResponseEntity<?> resp = handler.handleBadState(new IllegalStateException(""));
+        assertThat(resp.getStatusCode().value()).isEqualTo(409);
+        @SuppressWarnings("unchecked")
+        java.util.Map<String, Object> body = (java.util.Map<String, Object>) resp.getBody();
+        assertThat(body.get("message")).isEqualTo("État incompatible avec l'opération");
+    }
 }
