@@ -52,7 +52,7 @@ class MediaOrphanCleanerTest {
         Media vieux = depote(Media.MediaStatut.EN_ATTENTE, LocalDateTime.now().minusHours(48), 7L);
         MediaFichier f = new MediaFichier();
         f.setCleObjet("media/7/original.jpg");
-        when(mediaRepo.findByStatutAndCreeLeBefore(Media.MediaStatut.EN_ATTENTE, any(LocalDateTime.class)))
+        when(mediaRepo.findByStatutAndCreeLeBefore(org.mockito.ArgumentMatchers.eq(Media.MediaStatut.EN_ATTENTE), any(LocalDateTime.class)))
                 .thenReturn(List.of(vieux));
         when(fichierRepo.findByMedia_IdMedia(7L)).thenReturn(List.of(f));
 
@@ -67,7 +67,7 @@ class MediaOrphanCleanerTest {
     void depotsRecentsOuPlusAvances_neSontJamaisTouchees() throws Exception {
         // La requête repository ne retourne QUE les EN_ATTENTE au-delà de la fenêtre :
         // un média récent ou PRET n'apparaît pas dans le résultat.
-        when(mediaRepo.findByStatutAndCreeLeBefore(Media.MediaStatut.EN_ATTENTE, any(LocalDateTime.class)))
+        when(mediaRepo.findByStatutAndCreeLeBefore(org.mockito.ArgumentMatchers.eq(Media.MediaStatut.EN_ATTENTE), any(LocalDateTime.class)))
                 .thenReturn(List.of());
 
         cleaner.purgerDepotsEnAttenteExpires();
@@ -83,7 +83,7 @@ class MediaOrphanCleanerTest {
     void echecMinio_laPurgeContinueSurLesAutresMedias() throws Exception {
         Media m1 = depote(Media.MediaStatut.EN_ATTENTE, LocalDateTime.now().minusHours(48), 1L);
         Media m2 = depote(Media.MediaStatut.EN_ATTENTE, LocalDateTime.now().minusHours(48), 2L);
-        when(mediaRepo.findByStatutAndCreeLeBefore(Media.MediaStatut.EN_ATTENTE, any(LocalDateTime.class)))
+        when(mediaRepo.findByStatutAndCreeLeBefore(org.mockito.ArgumentMatchers.eq(Media.MediaStatut.EN_ATTENTE), any(LocalDateTime.class)))
                 .thenReturn(List.of(m1, m2));
         MediaFichier f1 = new MediaFichier();
         f1.setCleObjet("media/1/original.jpg");
@@ -105,7 +105,7 @@ class MediaOrphanCleanerTest {
     void fichierSansCleObjet_neProvoquePasDAppelMinio() throws Exception {
         Media vieux = depote(Media.MediaStatut.EN_ATTENTE, LocalDateTime.now().minusHours(48), 7L);
         MediaFichier f = new MediaFichier();   // cleObjet null
-        when(mediaRepo.findByStatutAndCreeLeBefore(Media.MediaStatut.EN_ATTENTE, any(LocalDateTime.class)))
+        when(mediaRepo.findByStatutAndCreeLeBefore(org.mockito.ArgumentMatchers.eq(Media.MediaStatut.EN_ATTENTE), any(LocalDateTime.class)))
                 .thenReturn(List.of(vieux));
         when(fichierRepo.findByMedia_IdMedia(7L)).thenReturn(List.of(f));
         when(fichierRepo.findById(any())).thenReturn(Optional.empty());

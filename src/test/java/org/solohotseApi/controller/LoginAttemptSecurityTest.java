@@ -129,11 +129,12 @@ class LoginAttemptSecurityTest extends BaseWebSecurityTest {
         mockMvc.perform(MockMvcRequestBuilders.post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON).content(body1))
                 .andExpect(status().isUnauthorized());
+        // Le 2e échec atteint le plafond IP : cette requête-même est refusée 423
         mockMvc.perform(MockMvcRequestBuilders.post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON).content(body2))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isLocked());
 
-        // …mais la 3e requête (identifiants VALIDES) est refusée : l'IP est verrouillée
+        // …et la 3e requête (identifiants VALIDES) est refusée à son tour : l'IP est verrouillée
         mockMvc.perform(MockMvcRequestBuilders.post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON).content(corpsValide))
                 .andExpect(status().isLocked());
@@ -153,7 +154,7 @@ class LoginAttemptSecurityTest extends BaseWebSecurityTest {
 
         verify(auditTrailService).log(org.mockito.ArgumentMatchers.eq("LOGIN_ECHEC"),
                 org.mockito.ArgumentMatchers.eq("AUTH"),
-                org.mockito.ArgumentMatchers.isNull(),
+                org.mockito.ArgumentMatchers.eq(1L),
                 org.mockito.ArgumentMatchers.contains("staff"),
                 org.mockito.ArgumentMatchers.eq(false));
     }
