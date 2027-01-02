@@ -48,7 +48,7 @@ class MediaOrphanCleanerTest {
     }
 
     @Test
-    void depotsExpires_lignesEtObjetsSupprimes() {
+    void depotsExpires_lignesEtObjetsSupprimes() throws Exception {
         Media vieux = depote(Media.MediaStatut.EN_ATTENTE, LocalDateTime.now().minusHours(48), 7L);
         MediaFichier f = new MediaFichier();
         f.setCleObjet("media/7/original.jpg");
@@ -64,7 +64,7 @@ class MediaOrphanCleanerTest {
     }
 
     @Test
-    void depotsRecentsOuPlusAvances_neSontJamaisTouchees() {
+    void depotsRecentsOuPlusAvances_neSontJamaisTouchees() throws Exception {
         // La requête repository ne retourne QUE les EN_ATTENTE au-delà de la fenêtre :
         // un média récent ou PRET n'apparaît pas dans le résultat.
         when(mediaRepo.findByStatutAndCreeLeBefore(Media.MediaStatut.EN_ATTENTE, any(LocalDateTime.class)))
@@ -80,7 +80,7 @@ class MediaOrphanCleanerTest {
     }
 
     @Test
-    void echecMinio_laPurgeContinueSurLesAutresMedias() {
+    void echecMinio_laPurgeContinueSurLesAutresMedias() throws Exception {
         Media m1 = depote(Media.MediaStatut.EN_ATTENTE, LocalDateTime.now().minusHours(48), 1L);
         Media m2 = depote(Media.MediaStatut.EN_ATTENTE, LocalDateTime.now().minusHours(48), 2L);
         when(mediaRepo.findByStatutAndCreeLeBefore(Media.MediaStatut.EN_ATTENTE, any(LocalDateTime.class)))
@@ -102,7 +102,7 @@ class MediaOrphanCleanerTest {
     }
 
     @Test
-    void fichierSansCleObjet_neProvoquePasDAppelMinio() {
+    void fichierSansCleObjet_neProvoquePasDAppelMinio() throws Exception {
         Media vieux = depote(Media.MediaStatut.EN_ATTENTE, LocalDateTime.now().minusHours(48), 7L);
         MediaFichier f = new MediaFichier();   // cleObjet null
         when(mediaRepo.findByStatutAndCreeLeBefore(Media.MediaStatut.EN_ATTENTE, any(LocalDateTime.class)))

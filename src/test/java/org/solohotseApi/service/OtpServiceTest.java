@@ -106,8 +106,8 @@ class OtpServiceTest {
     @Test
     void demande_rateLimite_silencieuse() {
         when(repo.countByEmailAndCreeLeAfter(anyString(), any()))
-                .thenReturn(3);   // plafond 3 demandes / 15 min
-        when(repo.countByIpHashAndCreeLeAfter(anyString(), any())).thenReturn(0);
+                .thenReturn(3L);   // plafond 3 demandes / 15 min
+        when(repo.countByIpHashAndCreeLeAfter(anyString(), any())).thenReturn(0L);
 
         service.demander("x@exemple.mg", null, "1.2.3.4");
 
@@ -122,7 +122,7 @@ class OtpServiceTest {
                 .codeHash(h("c@exemple.mg:000000"))   // le vrai code est 000000
                 .expireLe(java.time.LocalDateTime.now().plusMinutes(5))
                 .build();
-        when(repo.findFirstByEmailAndUtiliseFalseAndExpireLeAfter(anyString(), any()))
+        when(repo.findFirstByEmailAndUtiliseFalseAndExpireLeAfterOrderByCreeLeDesc(anyString(), any()))
                 .thenReturn(Optional.of(otp));
 
         assertThatThrownBy(() -> service.verifier("c@exemple.mg", "111111"))
@@ -141,7 +141,7 @@ class OtpServiceTest {
                 .expireLe(java.time.LocalDateTime.now().plusMinutes(5))
                 .build();
         otp.setTentatives(OtpConnexion.MAX_TENTATIVES);
-        when(repo.findFirstByEmailAndUtiliseFalseAndExpireLeAfter(anyString(), any()))
+        when(repo.findFirstByEmailAndUtiliseFalseAndExpireLeAfterOrderByCreeLeDesc(anyString(), any()))
                 .thenReturn(Optional.of(otp));
 
         assertThatThrownBy(() -> service.verifier("c@exemple.mg", "111111"))
@@ -157,7 +157,7 @@ class OtpServiceTest {
                 .codeHash(h("c@exemple.mg:123456"))
                 .expireLe(java.time.LocalDateTime.now().plusMinutes(5))
                 .build();
-        when(repo.findFirstByEmailAndUtiliseFalseAndExpireLeAfter(anyString(), any()))
+        when(repo.findFirstByEmailAndUtiliseFalseAndExpireLeAfterOrderByCreeLeDesc(anyString(), any()))
                 .thenReturn(Optional.of(otp));
         Acteur client = clientActif();
         when(acteurs.findByEmailIgnoreCase("c@exemple.mg")).thenReturn(Optional.of(client));
