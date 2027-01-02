@@ -7,10 +7,10 @@
 ## Repères courants
 
 - **Branche de travail** : `arena/1b1254b7-gestion-api` (ne jamais pousser sur `main`)
-- **Commit de tête** : `895578f` (LOT 6 ; docs : ce commit)
-- **CI** : verte — run GitHub Actions `52785326813`, **198 tests, 0 échec**
-  (dont intégration PostgreSQL réel, Redis réel — quota distribué, et fumée
-  sous charge : app réelle, 100 requêtes concourantes, 0 5xx)
+- **Commit de tête** : `3e5a92b` (LOT 8 ; docs : ce commit)
+- **CI** : verte — run GitHub Actions `53278585638`, **223 tests, 0 échec**
+  (PostgreSQL/Redis réels en CI ; fumée sous charge : app réelle, 0 5xx)
+- **CONTRAT.md créé** (LOT 8, D1-D4 du 02/01/2027) : comportement actuel figé.
 - **Workflow** : `.github/workflows/ci.yml` (JDK 21 temurin, `mvn -B verify`,
   annotations MVN_SUMMARY / MVN_ERRORS mono-ligne via `tr '\n' '|'` — indispensable :
   les annotations GHA sont tronquées au premier saut de ligne)
@@ -52,15 +52,18 @@
 
 ## Prochain lot
 
-**AUCUN prescrit** — cahier initial (étape 0, LOT 1, LOT 2) + LOT 3 (déploiement
-vérifié) + LOT 4 (seeds fraîche, quota téléchargements, fix `ResponseStatusException`
-masquée en 500) + LOT 5 (i18n contrat français, fumée sous charge) + LOT 6
-(43 messages métier externalisés, quota distribué optionnel Redis, procédure
-benchmark recette) : tout est livré, CI verte (198 tests).
+**LOT 8 livré** (CONTRAT.md D1-D4, résidus Phase 1 F-14/F-12/F-07/F-08/F-10/F-20,
+nettoyages F-21 — D3). Suites proposées (ordre analyse §7, validation requise) :
+1. Phase 2 : F-24 refus d'auto-suppression → F-23 audit unique + retrait Envers →
+   F-22/F-16 (recette, hors code) ;
+2. Phase 3 : après validation du draft `ENDPOINTS.md` (usages front réels) :
+   F-03 `GET /api/commandes/{id}` → F-09 un endpoint à la fois ;
+3. Phase 4 : scan CVE en CI + évaluation Boot 3.3.0 → README back → plan front
+   (F-04/F-26/F-29) avec accord avant code.
 
-Reste [À CONFIRMER] : bench N+1 sur recette ; benchmark dédié non exécuté
-(procédure : `docs/benchmark_recette.md`) ; quota Redis en vrai multi-instances ;
-bench candidats : mapper IAE/ISE métier vers 4xx, externaliser notifications.
+Reste [À CONFIRMER] : rotations secrets (propriétaire), config prod (ops),
+recette MinIO/ClamAV + benchmark, bac à sable PSP, quota Redis multi-instances,
+F-05 branchement CommandeDto (validation front des 4 écrans).
 
 ## Leçons CI (à ne pas réapprendre)
 
