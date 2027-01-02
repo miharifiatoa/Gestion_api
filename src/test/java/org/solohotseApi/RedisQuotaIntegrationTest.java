@@ -75,4 +75,65 @@ class RedisQuotaIntegrationTest {
             fabrique.stop();
         }
     }
+
+    /**
+     * LOT 7 — plafond PARTAGÉ entre deux compteurs DISTINCTS : deux instances
+     * du compteur (fabriques de connexion séparées et templates séparés, comme
+     * deux processus applicatifs) sur le MÊME Redis et le même préfixe. Si chaque
+     * compteur gardait son propre total (ex. compteur mémoire ou préfixe par
+     * instance), la réservation suivante de l'instance 1 réussirait après les 3
+     * réservations globales ci-dessous — le test échouerait.
+     */
+    @Test
+    void deuxCompteursDistinctsPartagentLeMemePlafond() {
+        LettuceConnectionFactory fabrique1 = nouvelleFabrique();
+        LettuceConnectionFactory fabrique2 = nouvelleFabrique();
+        try {
+            String prefixe = prefixeUnique();
+            RedisTelechargementCompteur instance1 =
+                    new RedisTelechargementCompteur(template(fabrique1), 3, prefixe);
+            RedisTelechargementCompteur instance2 =
+                    new RedisTelechargementCompteur(template(fabrique2), 3, prefixe);
+
+            // L'instance 1 réserve 2 téléchargements pour l'acteur 42…
+            assertThat(instance1.essayerReserver(42L)).isTrue();
+            assertThat(instance1.essayerReserver(42L)).isTrue();
+
+            // …l'instance 2 (autre compteur, autre connexion) VOIT ces 2 réservations
+            assertThat(instance2.restants(42L)).isEqualTo(1);
+
+            // 3e réservation GLOBALE, portée par l'autre instance
+            assertThat(instance2.essayerReserver(42L)).isTrue();
+
+            // Plafond global atteint : LES DEUX instances refusent désormais.
+            // (Un total par instance laisserait passer celle de l'instance 1.)
+            assertThat(instance1.essayerReserver(42L)).isFalse();
+            assertThat(instance2.essayerReserver(42L)).isFalse();
+            assertThat(instance1.restants(42L)).isZero();
+            assertThat(instance2.restants(42L)).isZero();
+
+            // Un autre acteur n'est pas affecté par le plafond de l'acteur 42
+            assertThat(instance2.essayerReserver(43L)).isTrue();
+        } finally {
+            fabrique1.stop();
+            fabrique2.stop();
+        }
+    }
+
+    private static LettuceConnectionFactory nouvelleFabrique() {
+        LettuceConnectionFactory fabrique = new LettuceConnectionFactory(hote, port);
+        fabrique.afterPropertiesSet();
+        return fabrique;
+    }
+
+    private static StringRedisTemplate template(LettuceConnectionFactory fabrique) {
+        StringRedisTemplate redis = new StringRedisTemplate(fabrique);
+        redis.afterPropertiesSet();
+        return redis;
+    }
+
+    /** Même préfixe pour les deux instances : c'est lui qui rend le total partagé. */
+    private static String prefixeUnique() {
+        return "test:quota-partage:" + UUID.randomUUID() + ":";
+    }
 }
