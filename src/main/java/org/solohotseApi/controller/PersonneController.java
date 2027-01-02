@@ -3,6 +3,7 @@ package org.solohotseApi.controller;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.solohotseApi.dto.PersonneDto;
 import org.solohotseApi.entity.Beneficiaire;
 import org.solohotseApi.entity.Personne;
 import org.solohotseApi.repository.BeneficiaireRepository;
@@ -31,10 +32,11 @@ public class PersonneController {
     @GetMapping
     @Operation(summary = "Lister tous les Personne")
     @Transactional(readOnly = true)
-    public ResponseEntity<List<Personne>> getAll() {
+    public ResponseEntity<List<PersonneDto>> getAll() {
         List<Personne> list = service.getAll();
         Scope s = scope.get();
-        if (s.global()) return ResponseEntity.ok(list);
+        boolean masquer = !s.global();
+        if (s.global()) return ResponseEntity.ok(list.stream().map(p -> PersonneDto.de(p, false)).toList());
 
         // Les personnes rattachées à un bénéficiaire hors périmètre sont masquées ;
         // les personnes sans bénéficiaire (acteurs) restent visibles au staff.
@@ -49,28 +51,29 @@ public class PersonneController {
         }
         return ResponseEntity.ok(list.stream()
                 .filter(p -> !masquees.contains(p.getIdPersonne()))
+                .map(p -> PersonneDto.de(p, masquer))
                 .toList());
     }
 
     @GetMapping("/{id}")
     @Operation(summary = "Obtenir un Personne par ID")
-    public ResponseEntity<Personne> getById(@PathVariable Long id) {
+    public ResponseEntity<PersonneDto> getById(@PathVariable Long id) {
         Personne p = service.getById(id);
         requirePersonneVisible(p);
-        return ResponseEntity.ok(p);
+        return ResponseEntity.ok(PersonneDto.de(p, !scope.get().global()));
     }
 
     @PostMapping
     @Operation(summary = "Créer un Personne")
-    public ResponseEntity<Personne> create(@RequestBody Personne entity) {
-        return ResponseEntity.ok(service.create(entity));
+    public ResponseEntity<PersonneDto> create(@RequestBody Personne entity) {
+        return ResponseEntity.ok(PersonneDto.de(service.create(entity), !scope.get().global()));
     }
 
     @PutMapping("/{id}")
     @Operation(summary = "Modifier un Personne")
-    public ResponseEntity<Personne> update(@PathVariable Long id, @RequestBody Personne entity) {
+    public ResponseEntity<PersonneDto> update(@PathVariable Long id, @RequestBody Personne entity) {
         requirePersonneVisible(service.getById(id));
-        return ResponseEntity.ok(service.update(id, entity));
+        return ResponseEntity.ok(PersonneDto.de(service.update(id, entity), !scope.get().global()));
     }
 
     @DeleteMapping("/{id}")

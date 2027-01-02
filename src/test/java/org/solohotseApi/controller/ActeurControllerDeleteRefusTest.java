@@ -32,6 +32,7 @@ class ActeurControllerDeleteRefusTest extends BaseWebSecurityTest {
     @MockBean private ActeurService service;
     @MockBean private AdminRepriseService repriseService;
     @MockBean private AccesService accesService;
+    @MockBean private org.solohotseApi.security.ScopeService scopeService;
 
     @BeforeEach
     void stubStaff() {

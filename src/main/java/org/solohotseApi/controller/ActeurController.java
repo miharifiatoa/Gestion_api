@@ -28,12 +28,16 @@ public class ActeurController {
     private final ActeurService service;
     private final AdminRepriseService repriseService;
     private final AccesService accesService;
+    private final org.solohotseApi.security.ScopeService scopeService;
 
     @GetMapping
     @Operation(summary = "Lister tous les acteurs (avec rôles + scopes)")
     @PreAuthorize("hasAnyAuthority('ACTEUR_READ','ALL')")
     public ResponseEntity<List<ActeurDto>> getAll(@AuthenticationPrincipal Long me) {
-        return ResponseEntity.ok(service.getAllWithScopes(me));
+        boolean masquer = !scopeService.get().global();
+        return ResponseEntity.ok(service.getAllWithScopes(me).stream()
+                .map(d -> masquerPii(d, masquer))
+                .toList());
     }
 
     @GetMapping("/{id}")
@@ -45,7 +49,8 @@ public class ActeurController {
             throw new org.springframework.security.access.AccessDeniedException(
                     "Acteur hors de votre périmètre");
         }
-        return ResponseEntity.ok(service.getByIdWithScopes(id));
+        return ResponseEntity.ok(masquerPii(service.getByIdWithScopes(id),
+                !scopeService.get().global() && !java.util.Objects.equals(me, id)));
     }
 
     @PostMapping
@@ -55,14 +60,18 @@ public class ActeurController {
         log.info("Acteur reçu : nomUtilisateur={}, idRole={}",
                 entity.getNomUtilisateur(),
                 entity.getRole() != null ? entity.getRole().getIdRoleActeur() : entity.getIdRoleActeur());
-        return ResponseEntity.status(HttpStatus.CREATED).body(service.createDto(entity));
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(masquerPii(service.createDto(entity), !scopeService.get().global()));
     }
 
     @PutMapping("/{id}")
     @Operation(summary = "Modifier un acteur")
     @PreAuthorize("hasAnyAuthority('ACTEUR_WRITE','ALL')")
-    public ResponseEntity<ActeurDto> update(@PathVariable Long id, @RequestBody Acteur entity) {
-        return ResponseEntity.ok(service.updateDto(id, entity));
+    public ResponseEntity<ActeurDto> update(@PathVariable Long id,
+                                            @AuthenticationPrincipal Long me,
+                                            @RequestBody Acteur entity) {
+        return ResponseEntity.ok(masquerPii(service.updateDto(id, entity),
+                !scopeService.get().global() && !java.util.Objects.equals(me, id)));
     }
 
     @DeleteMapping("/{id}")
@@ -95,7 +104,10 @@ public class ActeurController {
     @PreAuthorize("hasAnyAuthority('ACTEUR_READ','ALL')")
     public ResponseEntity<List<ActeurDto>> parRole(@PathVariable Long idRole,
                                                    @AuthenticationPrincipal Long me) {
-        return ResponseEntity.ok(service.listerParRoleDto(idRole, me));
+        boolean masquer = !scopeService.get().global();
+        return ResponseEntity.ok(service.listerParRoleDto(idRole, me).stream()
+                .map(d -> masquerPii(d, masquer))
+                .toList());
     }
 
     @PostMapping("/api/admin/reprise/apercu")
@@ -103,5 +115,12 @@ public class ActeurController {
     public Map<String, Integer> repriseApercu() {
         int n = repriseService.enqueueApercuPourPhotosSansApercu();
         return Map.of("photosEnfilees", n);
+    }
+
+    /** F-12 : masque CIN/téléphone du DTO si l'appelant n'a pas portée globale (ou n'est pas soi-même). */
+    private ActeurDto masquerPii(ActeurDto d, boolean masquer) {
+        if (d == null || !masquer || d.personne() == null) return d;
+        return new ActeurDto(d.idActeur(), d.nomUtilisateur(), d.actif(), d.personne().masquee(),
+                d.role(), d.localisationIds(), d.programmeIds(), d.groupementIds());
     }
 }

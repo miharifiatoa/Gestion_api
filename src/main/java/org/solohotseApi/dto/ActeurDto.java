@@ -19,7 +19,14 @@ public record ActeurDto(
         Set<Long> groupementIds         // ← NOUVEAU
 ) {
     public record PersonneDto(Long idPersonne, String nomComplet, String email,
-                              String telephone, String cin) {}
+                              String telephone, String cin) {
+        /** F-12 : CIN/téléphone masqués pour le staff non global. */
+        public PersonneDto masquee() {
+            return new PersonneDto(idPersonne, nomComplet, email,
+                    org.solohotseApi.dto.PersonneDto.masquer(telephone),
+                    org.solohotseApi.dto.PersonneDto.masquer(cin));
+        }
+    }
 
     public record RoleDto(
             Long idRoleActeur, String code, String designationRole, String description,
