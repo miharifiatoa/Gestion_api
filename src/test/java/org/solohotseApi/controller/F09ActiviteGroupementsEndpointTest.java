@@ -23,6 +23,8 @@ import java.util.Set;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -44,14 +46,17 @@ class F09ActiviteGroupementsEndpointTest extends BaseWebSecurityTest {
 
     @BeforeEach
     void stubActeurs() {
-        stubActeurActif(1L, "STAFF");
+        // Phase 4 : @PreAuthorize explicite → le rôle EN BASE doit porter
+        // ACTIVITE_WRITE (les autorités du filtre viennent du rôle en base).
+        stubActeurActif(1L, "STAFF", org.solohotseApi.entity.RoleActeur.Permission.ACTIVITE_WRITE);
         stubActeurActif(2L, "CLIENT");
     }
 
-    private void stubActeurActif(Long id, String roleCode) {
+    private void stubActeurActif(Long id, String roleCode,
+                                 org.solohotseApi.entity.RoleActeur.Permission... perms) {
         org.solohotseApi.entity.RoleActeur role = new org.solohotseApi.entity.RoleActeur();
         role.setCode(roleCode);
-        role.setPermissions(java.util.Set.of());
+        role.setPermissions(java.util.Set.of(perms));
         org.solohotseApi.entity.Acteur a = new org.solohotseApi.entity.Acteur();
         a.setIdActeur(id);
         a.setActif(true);
@@ -118,5 +123,41 @@ class F09ActiviteGroupementsEndpointTest extends BaseWebSecurityTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"groupements\":[10]}"))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void staffSansActiviteWrite_repond403() throws Exception {
+        // Phase 4 : permission d'écriture explicite — un staff sans ACTIVITE_WRITE
+        // est refusé même si la règle URL STAFF_ONLY le laisse passer.
+        stubActeurActif(1L, "STAFF", org.solohotseApi.entity.RoleActeur.Permission.MEDIA_READ);
+
+        mockMvc.perform(MockMvcRequestBuilders.post("/api/activites/5/groupements")
+                        .header("Authorization", bearerStaff("STAFF", java.util.Set.of("MEDIA_READ")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"groupements\":[10]}"))
+                .andExpect(status().isForbidden());
+
+        verify(activiteRepository, never()).findById(any());
+    }
+
+    @Test
+    void groupementHorsPerimetre_repond403EtNeSauvegardePas() throws Exception {
+        // Phase 4 : contrôle du périmètre de CHAQUE groupement ajouté.
+        Activite a = activite();
+        when(activiteRepository.findById(5L)).thenReturn(Optional.of(a));
+        Groupement g10 = new Groupement(); g10.setIdGroupement(10L);
+        when(groupementRepository.findAllById(List.of(10L))).thenReturn(List.of(g10));
+        doThrow(new org.springframework.security.access.AccessDeniedException(
+                        "Groupement hors de votre périmètre (id 10)"))
+                .when(scopeService).requireGroupement(10L);
+
+        mockMvc.perform(MockMvcRequestBuilders.post("/api/activites/5/groupements")
+                        .header("Authorization", bearerStaff("STAFF", java.util.Set.of("ACTIVITE_WRITE")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"groupements\":[10]}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("Accès refusé"));
+
+        verify(activiteRepository, never()).save(any());
     }
 }

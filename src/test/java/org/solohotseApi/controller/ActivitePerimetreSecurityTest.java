@@ -156,6 +156,30 @@ class ActivitePerimetreSecurityTest extends BaseWebSecurityTest {
     }
 
     @Test
+    void addActivite_groupementHorsPerimetre_repond403EtNeSauvegardePas() throws Exception {
+        // Phase 4 : même programme du périmètre, un groupement du corps hors
+        // périmètre fait refuser la création (résolveGroupements contrôle chaque id).
+        Programme p = new Programme();
+        p.setIdProgramme(5L);
+        when(programmeRepository.findById(5L)).thenReturn(Optional.of(p));
+
+        Groupement g = new Groupement();
+        g.setIdGroupement(3L);
+        when(groupementRepository.findAllById(any())).thenReturn(List.of(g));
+        doThrow(new AccessDeniedException("Groupement hors de votre périmètre (id 3)"))
+                .when(scope).requireGroupement(3L);
+
+        mockMvc.perform(MockMvcRequestBuilders.post("/api/programmes/5/activites")
+                        .header("Authorization", bearerStaff())
+                        .contentType("application/json")
+                        .content("{\"nomActivite\":\"X\",\"groupements\":[{\"idGroupement\":3}]}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("Accès refusé"));
+
+        verify(activiteRepository, never()).save(any(Activite.class));
+    }
+
+    @Test
     void addActiviteSousProgrammeDuPerimetre_repond201() throws Exception {
         Programme p = new Programme();
         p.setIdProgramme(5L);

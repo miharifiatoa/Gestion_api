@@ -10,6 +10,7 @@ import org.solohotseApi.security.ScopeService;
 import org.solohotseApi.service.ActiviteService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
@@ -93,12 +94,18 @@ public class ActiviteController {
         if (ids.isEmpty()) return new HashSet<>();
         List<Groupement> found = groupementRepository.findAllById(ids);
         if (found.size() != ids.size()) throw new EntityNotFoundException("Un ou plusieurs groupements sont introuvables");
+        // Phase 4 : chaque groupement rattaché doit être dans le périmètre de
+        // l'appelant (403 sinon) — vaut pour la création et la modification.
+        found.forEach(g -> scope.requireGroupement(g.getIdGroupement()));
         return new HashSet<>(found);
     }
 
     /** F-09 : rattacher des groupements à une activité (union, sans doublon). */
     @PostMapping("/activites/{id}/groupements")
     @Operation(summary = "Rattacher des groupements à une activité")
+    // Phase 4 : permission d'écriture explicite (la règle URL STAFF_ONLY seule
+    // laissait passer tout staff en lecture).
+    @PreAuthorize("hasAnyAuthority('ACTIVITE_WRITE','ALL')")
     public ResponseEntity<?> ajouterGroupements(@PathVariable Long id,
                                                 @RequestBody Map<String, List<Long>> body) {
         scope.requireActivite(id);
@@ -114,6 +121,8 @@ public class ActiviteController {
             if (trouves.size() != ids.size()) {
                 throw new jakarta.persistence.EntityNotFoundException("Un ou plusieurs groupements sont introuvables");
             }
+            // Phase 4 : contrôle du périmètre de CHAQUE groupement ajouté (403 sinon).
+            trouves.forEach(g -> scope.requireGroupement(g.getIdGroupement()));
             a.getGroupements().addAll(trouves);
             activiteRepository.save(a);
         } catch (jakarta.persistence.EntityNotFoundException e) {
