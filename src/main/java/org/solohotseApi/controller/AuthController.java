@@ -51,9 +51,14 @@ public class AuthController {
     private final SecureRandom secureRandom = new SecureRandom();
     private final AccesService accesService;
     private final org.solohotseApi.security.LoginAttemptService loginAttempts;
+    private final org.solohotseApi.audit.AuditTrailService auditTrail;
 
     @Value("${app.login.max-attempts:5}")
     private int loginMaxAttempts;
+
+    /** F-08 : plafond d'échecs par IP (indépendant du plafond par compte). */
+    @Value("${app.login.max-attempts-ip:20}")
+    private int loginMaxAttemptsIp;
 
     /** Limite de demandes de reset password par acteur et par heure (anti brute-force). */
     @Value("${app.reset.max-requests-per-hour:3}")
@@ -182,6 +187,16 @@ public class AuthController {
         }
     }
 
+    /** IP client (X-Forwarded-For prioritaire, sinon adresse distante). */
+    private static String ipClient(HttpServletRequest httpReq) {
+        String xff = httpReq.getHeader("X-Forwarded-For");
+        if (xff != null && !xff.isBlank()) {
+            return xff.split(",")[0].trim();
+        }
+        String distante = httpReq.getRemoteAddr();
+        return (distante == null || distante.isBlank()) ? "inconnue" : distante;
+    }
+
     /* ═══════════ LOGIN ═══════════ */
 
     @Operation(summary = "Connexion - admin/admin crée le système si vide (nécessite le secret de bootstrap)")
@@ -206,9 +221,12 @@ public class AuthController {
 
         Acteur acteur = acteurRepository.findByNomUtilisateur(req.nomUtilisateur()).orElse(null);
 
-        // Anti brute-force : le compte est verrouillé après trop d'échecs.
+        // Anti brute-force (F-08) : deux clés indépendantes — le compte ET l'IP.
+        // Le verrouillage par IP freine l'énumération de comptes depuis une source.
+        String ip = ipClient(httpReq);
         String cle = req.nomUtilisateur();
-        if (loginAttempts.estVerrouille(cle)) {
+        String cleIp = "ip:" + ip;
+        if (loginAttempts.estVerrouille(cle) || loginAttempts.estVerrouille(cleIp)) {
             return ResponseEntity.status(423).body(Map.of("message", "Compte temporairement verrouillé"));
         }
 
@@ -218,9 +236,13 @@ public class AuthController {
                 && passwordEncoder.matches(req.motDePasse(), acteur.getMotDePasse());
 
         if (!ok) {
-            log.debug("Login échoué pour '{}'", req.nomUtilisateur());
+            log.debug("Login échoué pour '{}' (ip={})", req.nomUtilisateur(), ip);
+            // F-08 : chaque échec est tracé (jamais le mot de passe, seulement compte + IP)
+            auditTrail.log("LOGIN_ECHEC", "AUTH", acteur == null ? null : acteur.getIdActeur(),
+                    "compte=" + req.nomUtilisateur() + ", ip=" + ip, false);
+            loginAttempts.echec(cleIp, loginMaxAttemptsIp);
             boolean verrouille = loginAttempts.echec(cle, loginMaxAttempts);
-            if (verrouille) {
+            if (verrouille || loginAttempts.estVerrouille(cleIp)) {
                 return ResponseEntity.status(423).body(Map.of("message", "Compte temporairement verrouillé"));
             }
             return ResponseEntity.status(401).body(Map.of("message", "Identifiants invalides"));

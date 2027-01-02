@@ -25,6 +25,7 @@ import java.util.Optional;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -49,6 +50,9 @@ class LoginAttemptSecurityTest extends BaseWebSecurityTest {
 
     @Autowired
     private LoginAttemptService loginAttempts;
+
+    @Autowired
+    private AuthController authController;
 
     @BeforeEach
     void resetCompteurs() {
@@ -105,5 +109,52 @@ class LoginAttemptSecurityTest extends BaseWebSecurityTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"nomUtilisateur\":\"staff\",\"motDePasse\":\"bon\"}"))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void echecsSurPlusieursComptes_verrouilleLAdresseIp() throws Exception {
+        when(firstAdminService.isInitialized()).thenReturn(true);
+        // Plafond IP abaissé pour le test (le plafond par compte reste à 3)
+        org.springframework.test.util.ReflectionTestUtils.setField(authController, "loginMaxAttemptsIp", 2);
+        when(acteurRepository.findByNomUtilisateur("cible1")).thenReturn(Optional.empty());
+        when(acteurRepository.findByNomUtilisateur("cible2")).thenReturn(Optional.empty());
+        when(acteurRepository.findByNomUtilisateur("staff")).thenReturn(Optional.of(acteurActifNonClient()));
+        when(passwordEncoder.matches(anyString(), anyString())).thenReturn(true);
+
+        String body1 = "{\"nomUtilisateur\":\"cible1\",\"motDePasse\":\"x\"}";
+        String body2 = "{\"nomUtilisateur\":\"cible2\",\"motDePasse\":\"x\"}";
+        String corpsValide = "{\"nomUtilisateur\":\"staff\",\"motDePasse\":\"bon\"}";
+
+        // 2 échecs sur 2 comptes DIFFÉRENTS : aucun compte verrouillé…
+        mockMvc.perform(MockMvcRequestBuilders.post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON).content(body1))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(MockMvcRequestBuilders.post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON).content(body2))
+                .andExpect(status().isUnauthorized());
+
+        // …mais la 3e requête (identifiants VALIDES) est refusée : l'IP est verrouillée
+        mockMvc.perform(MockMvcRequestBuilders.post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON).content(corpsValide))
+                .andExpect(status().isLocked());
+    }
+
+    @Test
+    void echecDeLogin_estAuditeSansRevelerLeMotDePasse() throws Exception {
+        when(firstAdminService.isInitialized()).thenReturn(true);
+        when(acteurRepository.findByNomUtilisateur("staff"))
+                .thenReturn(Optional.of(acteurActifNonClient()));
+        when(passwordEncoder.matches(anyString(), anyString())).thenReturn(false);
+
+        mockMvc.perform(MockMvcRequestBuilders.post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nomUtilisateur\":\"staff\",\"motDePasse\":\"mauvais\"}"))
+                .andExpect(status().isUnauthorized());
+
+        verify(auditTrailService).log(org.mockito.ArgumentMatchers.eq("LOGIN_ECHEC"),
+                org.mockito.ArgumentMatchers.eq("AUTH"),
+                org.mockito.ArgumentMatchers.isNull(),
+                org.mockito.ArgumentMatchers.contains("staff"),
+                org.mockito.ArgumentMatchers.eq(false));
     }
 }
