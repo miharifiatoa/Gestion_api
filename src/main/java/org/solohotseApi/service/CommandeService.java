@@ -1,6 +1,7 @@
 package org.solohotseApi.service;
 
 import lombok.RequiredArgsConstructor;
+import org.solohotseApi.audit.AuditTrailService;
 import org.solohotseApi.entity.Commande;
 import org.solohotseApi.entity.CommandeLigne;
 import org.solohotseApi.entity.Panier;
@@ -27,7 +28,7 @@ public class CommandeService {
     private final CommandeRepository commandeRepo;
     private final CommandeLigneRepository ligneRepo;
     private final TarifService tarifService;
-    private final AuditService audit;
+    private final AuditTrailService audit;
     private final ApplicationEventPublisher events;
 
     @Transactional

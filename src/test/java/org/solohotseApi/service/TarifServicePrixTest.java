@@ -33,7 +33,7 @@ class TarifServicePrixTest {
     private final TarifBaseRepository tarifBaseRepo = mock(TarifBaseRepository.class);
     private final LicenceRepository licenceRepo = mock(LicenceRepository.class);
     private final MediaPriceResolver priceResolver = mock(MediaPriceResolver.class);
-    private final AuditService audit = mock(AuditService.class);
+    private final org.solohotseApi.audit.AuditTrailService audit = mock(org.solohotseApi.audit.AuditTrailService.class);
 
     private final TarifService service = new TarifService(
             mediaRepo, mediaTarifRepo, histoRepo, tarifBaseRepo, licenceRepo, audit, priceResolver);

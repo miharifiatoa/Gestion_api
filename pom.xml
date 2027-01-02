@@ -97,11 +97,6 @@
             <scope>runtime</scope>
         </dependency>
 
-        <!-- Audit d'entités (traçabilité des modifications) -->
-        <dependency>
-            <groupId>org.hibernate.orm</groupId>
-            <artifactId>hibernate-envers</artifactId>
-        </dependency>
 
         <!-- Fix du LazyInitializationException dans la sérialisation JSON -->
         <dependency>

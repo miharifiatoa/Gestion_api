@@ -45,7 +45,7 @@ class CommandeServicePassageTest {
     private final CommandeRepository commandeRepo = mock(CommandeRepository.class);
     private final CommandeLigneRepository ligneRepo = mock(CommandeLigneRepository.class);
     private final TarifService tarifService = mock(TarifService.class);
-    private final AuditService audit = mock(AuditService.class);
+    private final org.solohotseApi.audit.AuditTrailService audit = mock(org.solohotseApi.audit.AuditTrailService.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
 
     private final CommandeService service = new CommandeService(

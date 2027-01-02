@@ -15,6 +15,8 @@ import java.util.Optional;
 import java.util.Set;
 
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.doThrow;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
@@ -90,5 +92,15 @@ class ActeurControllerDeleteRefusTest extends BaseWebSecurityTest {
     void delete_anonyme_repond401() throws Exception {
         mockMvc.perform(MockMvcRequestBuilders.delete("/api/acteurs/7"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void delete_soiMeme_repond409EtNAppellePasLeService() throws Exception {
+        // bearerStaff = acteur #1 : supprimer /api/acteurs/1 est refusé (F-24)
+        mockMvc.perform(MockMvcRequestBuilders.delete("/api/acteurs/1")
+                        .header("Authorization", bearerStaff()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("Vous ne pouvez pas supprimer votre propre compte"));
+        verify(service, never()).delete(1L);
     }
 }

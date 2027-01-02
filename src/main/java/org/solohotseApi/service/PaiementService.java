@@ -1,6 +1,7 @@
 package org.solohotseApi.service;
 
 import lombok.extern.slf4j.Slf4j;
+import org.solohotseApi.audit.AuditTrailService;
 import org.solohotseApi.entity.Acteur;
 import org.solohotseApi.entity.Commande;
 import org.solohotseApi.entity.Paiement;
@@ -47,7 +48,7 @@ public class PaiementService {
     private final ActeurRepository acteurs;
     private final PripeoClient pripeo;
     private final DeviseService devises;
-    private final AuditService audit;
+    private final AuditTrailService audit;
     private final ApplicationEventPublisher events;
     private final TransactionTemplate tx;
 

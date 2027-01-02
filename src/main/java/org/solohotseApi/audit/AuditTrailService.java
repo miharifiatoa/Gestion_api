@@ -37,6 +37,11 @@ public class AuditTrailService {
         log(action, entite, idEntite, idActeur, nom, details, succes);
     }
 
+    /** F-23 : compatibilité des anciens appels métier (succès implicite, IP/UA capturés). */
+    public void log(String action, String entite, Object idEntite, String details) {
+        log(action, entite, idEntite, details, true);
+    }
+
     // --- acteur explicite (login, reset password : pas encore de SecurityContext) ---
     public void log(AuditAction action, String entite, Object idEntite,
                     Long idActeur, String nomUtilisateur, String details, boolean succes) {

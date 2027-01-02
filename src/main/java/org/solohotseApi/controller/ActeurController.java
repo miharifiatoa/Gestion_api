@@ -27,6 +27,7 @@ public class ActeurController {
     private final ActeurService service;
     private final AccesService accesService;
     private final org.solohotseApi.security.ScopeService scopeService;
+    private final org.solohotseApi.i18n.Messages messages;
 
     @GetMapping
     @Operation(summary = "Lister tous les acteurs (avec rôles + scopes)")
@@ -75,7 +76,15 @@ public class ActeurController {
     @DeleteMapping("/{id}")
     @Operation(summary = "Supprimer un acteur")
     @PreAuthorize("hasAnyAuthority('ACTEUR_WRITE','ALL')")
-    public ResponseEntity<?> delete(@PathVariable Long id) {
+    public ResponseEntity<?> delete(@PathVariable Long id,
+                                    @AuthenticationPrincipal Long me) {
+        // F-24 : un compte ne supprime jamais son propre acteur (perte de
+        // contrôle sans trace — la désactivation passe par un autre admin).
+        if (java.util.Objects.equals(id, me)) {
+            return org.springframework.http.ResponseEntity
+                    .status(org.springframework.http.HttpStatus.CONFLICT)
+                    .body(Map.of("message", messages.t("erreur.acteur.autosuppression")));
+        }
         try {
             service.delete(id);
             return ResponseEntity.noContent().build();

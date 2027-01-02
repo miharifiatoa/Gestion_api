@@ -1,6 +1,7 @@
 package org.solohotseApi.service;
 
 import lombok.RequiredArgsConstructor;
+import org.solohotseApi.audit.AuditTrailService;
 import org.solohotseApi.entity.Licence;
 import org.solohotseApi.entity.Media;
 import org.solohotseApi.entity.Panier;
@@ -32,7 +33,7 @@ public class PanierService {
     private final PanierRepository panierRepo;
     private final MediaRepository mediaRepo;
     private final TarifService tarifService;
-    private final AuditService audit;
+    private final AuditTrailService audit;
     private final LicenceRepository licenceRepository;
 
     // ------------------------------------------------------------------ DTO

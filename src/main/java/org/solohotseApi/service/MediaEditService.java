@@ -2,6 +2,7 @@ package org.solohotseApi.service;
 
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
+import org.solohotseApi.audit.AuditTrailService;
 import org.solohotseApi.entity.Media;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -17,7 +18,7 @@ import java.util.Objects;
 public class MediaEditService {
 
     private final EntityManager em;
-    private final AuditService audit;
+    private final AuditTrailService audit;
     private final org.solohotseApi.i18n.Messages messages;
 
     /** Champs à null = inchangés. */

@@ -3,6 +3,7 @@ package org.solohotseApi.service;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.solohotseApi.audit.AuditTrailService;
 import org.solohotseApi.entity.*;
 import org.solohotseApi.repository.*;
 import org.solohotseApi.security.SecurityUtils;
@@ -29,7 +30,7 @@ public class TarifService {
     private final MediaTarifHistoriqueRepository histoRepo;
     private final TarifBaseRepository tarifBaseRepo;
     private final LicenceRepository licenceRepo;
-    private final AuditService audit;
+    private final AuditTrailService audit;
     private final MediaPriceResolver priceResolver;   // ⬅️ NOUVEAU
 
     public record Prix(BigDecimal montant, String devise, String licence) {}

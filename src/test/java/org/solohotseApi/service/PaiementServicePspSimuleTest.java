@@ -55,7 +55,7 @@ class PaiementServicePspSimuleTest {
     private final ActeurRepository acteurs = mock(ActeurRepository.class);
     private final PripeoClient pripeo = mock(PripeoClient.class);
     private final DeviseService devises = mock(DeviseService.class);
-    private final AuditService audit = mock(AuditService.class);
+    private final org.solohotseApi.audit.AuditTrailService audit = mock(org.solohotseApi.audit.AuditTrailService.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final PlatformTransactionManager txManager = mock(PlatformTransactionManager.class);
 
