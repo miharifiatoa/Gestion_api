@@ -27,14 +27,15 @@ class F09ActeurCiblesEndpointTest extends BaseWebSecurityTest {
 
     @BeforeEach
     void stubActeurs() {
-        stubActeurActif(1L, "STAFF");
+        stubActeurActif(1L, "STAFF", org.solohotseApi.entity.RoleActeur.Permission.ACTEUR_READ);
         stubActeurActif(2L, "CLIENT");
     }
 
-    private void stubActeurActif(Long id, String roleCode) {
+    private void stubActeurActif(Long id, String roleCode,
+                                 org.solohotseApi.entity.RoleActeur.Permission... perms) {
         org.solohotseApi.entity.RoleActeur role = new org.solohotseApi.entity.RoleActeur();
         role.setCode(roleCode);
-        role.setPermissions(java.util.Set.of());
+        role.setPermissions(java.util.Set.of(perms));
         org.solohotseApi.entity.Acteur a = new org.solohotseApi.entity.Acteur();
         a.setIdActeur(id);
         a.setActif(true);
