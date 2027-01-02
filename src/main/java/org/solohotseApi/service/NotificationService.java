@@ -191,8 +191,10 @@ public class NotificationService {
 
     /**
      * F-09 : création exposée au staff. {@code idDestinataire} présent →
-     * notification DIRECTE à cet acteur ; sinon {@code audience} (ADMIN|TOUS,
-     * défaut TOUS). Type/audience inconnus → IllegalArgumentException (400).
+     * notification DIRECTE à cet acteur ; sinon {@code audience} OBLIGATOIRE
+     * (ADMIN|TOUS) — jamais de défaut TOUS implicite (une diffusion large ne
+     * doit jamais être le résultat d'un oubli). Type/audience inconnus ou
+     * audience absente → IllegalArgumentException (400).
      */
     @Transactional
     public NotificationDto creerDepuis(CreationDemande b) {
@@ -218,13 +220,18 @@ public class NotificationService {
         if (b.idDestinataire() != null) {
             builder.idDestinataire(b.idDestinataire());
         } else {
-            Notification.Audience audience = Notification.Audience.TOUS;
-            if (b.audience() != null && !b.audience().isBlank()) {
-                try {
-                    audience = Notification.Audience.valueOf(b.audience());
-                } catch (Exception e) {
-                    throw new IllegalArgumentException("audience inconnue : " + b.audience());
-                }
+            // Phase 4 : sans destinataire, l'audience est OBLIGATOIRE et explicite.
+            // Plus aucun défaut TOUS — un oubli de champ ne doit jamais devenir
+            // une diffusion à tout le monde.
+            if (b.audience() == null || b.audience().isBlank()) {
+                throw new IllegalArgumentException(
+                        "audience obligatoire en l'absence de destinataire (ADMIN ou TOUS)");
+            }
+            Notification.Audience audience;
+            try {
+                audience = Notification.Audience.valueOf(b.audience());
+            } catch (Exception e) {
+                throw new IllegalArgumentException("audience inconnue : " + b.audience());
             }
             builder.audience(audience);
         }
