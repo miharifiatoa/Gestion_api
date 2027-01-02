@@ -99,7 +99,7 @@ class PermissionsHorsSessionIntegrationTest {
 
             // 1) Lecture DÉTACHÉE (la transaction du repository est fermée) :
             //    c'est exactement l'accès du filtre JWT en production.
-            Acteur detache = acteurRepository.findByIdWithRoleAndPersonne(idActeurFinal(idActeur))
+            Acteur detache = acteurRepository.findByIdWithRoleAndPersonne(idActeur)
                     .orElseThrow();
             assertThat(detache.getRole().getPermissions())
                     .as("Les permissions doivent être initialisées par la requête du repository")
