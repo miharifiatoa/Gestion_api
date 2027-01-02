@@ -82,3 +82,22 @@ jobs:
           name: mvn-verify-log
           path: mvn-verify.log
           if-no-files-found: ignore
+
+  # Phase 4 — scan des vulnérabilités des dépendances (pom.xml) avec Trivy.
+  # NON bloquant : le scan signale (tableau HIGH/CRITICAL dans le log du job),
+  # il ne peut pas faire échouer le run ni bloquer une fusion.
+  scan-dependencies:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Trivy — vulnérabilités des dépendances Maven
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln
+          vuln-type: library
+          severity: HIGH,CRITICAL
+          format: table
+          exit-code: '0'
